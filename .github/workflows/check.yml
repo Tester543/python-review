@@ -1,0 +1,29 @@
+name: Python Review
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - run: docker build -t python-review-mvp .
+      - name: Check the running container
+        run: |
+          docker run --detach --name python-review-mvp-ci \
+            --publish 127.0.0.1:18080:8080 --env PORT=8080 python-review-mvp
+          python tests/container_smoke.py http://127.0.0.1:18080
+      - name: Show container logs
+        if: failure()
+        run: docker logs python-review-mvp-ci

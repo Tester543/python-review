@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Локальная проверка Python-файлов с Ruff и демонстрационными правилами.">
+    <title>Ревью Python</title>
+    <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img src="/assets/icon.svg" alt="" width="32" height="32">
+          <span>Ревью Python</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <section id="upload-view" class="upload-view" aria-labelledby="upload-title">
+        <div class="intro">
+          <h1 id="upload-title" tabindex="-1">Проверка Python-кода</h1>
+          <p>Загрузите файлы и получите замечания с номерами строк.</p>
+        </div>
+
+        <div class="upload-shell">
+          <div class="ambient" aria-hidden="true"></div>
+          <div class="upload-card">
+            <div id="drop-area" class="drop-area">
+              <div id="drop-content" class="drop-content">
+                <div class="upload-symbol">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/>
+                    <path d="M14 3v6h6M10 12l-2 2 2 2m4-4 2 2-2 2"/>
+                  </svg>
+                </div>
+                <p>Перетащите файлы сюда</p>
+                <button id="choose-files" class="button secondary" type="button">Выбрать файлы</button>
+                <span class="limits">До 5 файлов .py или .ipynb, каждый до 128 КиБ</span>
+              </div>
+              <div id="processing" class="processing" role="status" hidden>
+                <span class="spinner" aria-hidden="true"></span>
+                <strong id="processing-phase">Принимаем файлы</strong>
+                <span id="processing-detail"></span>
+              </div>
+              <input id="file-input" type="file" accept=".py,.ipynb" multiple hidden>
+            </div>
+            <div id="queue" class="queue" hidden>
+              <div class="queue-heading">
+                <span>Выбранные файлы</span>
+                <div class="queue-controls">
+                  <span id="file-counter"></span>
+                  <button id="clear-files" class="button secondary" type="button">Очистить всё</button>
+                </div>
+              </div>
+              <ul id="file-list" class="file-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <p id="upload-error" class="alert" role="alert" hidden></p>
+        <div class="actions">
+          <button id="sample-button" class="button secondary" type="button">Загрузить пример</button>
+          <button id="review-button" class="button primary" type="button" disabled>Проверить код</button>
+        </div>
+      </section>
+
+      <section id="result-view" class="result-view" aria-labelledby="result-title" hidden>
+        <button id="back-button" class="button secondary back-button" type="button">
+          <span aria-hidden="true">←</span> К проверке Python-кода
+        </button>
+        <header class="result-heading">
+          <div>
+            <h1 id="result-title" tabindex="-1">Отчёт о проверке</h1>
+            <p id="report-summary"></p>
+            <p id="word-error" role="status" hidden></p>
+          </div>
+          <div class="result-actions">
+            <button id="download-report" class="button primary" type="button">Скачать Word (.docx)</button>
+          </div>
+        </header>
+
+        <nav id="file-tabs" class="file-tabs" aria-label="Файлы отчёта"></nav>
+        <div class="split-view">
+          <section class="panel" aria-labelledby="source-title">
+            <header class="panel-header">
+              <h2 id="source-title">Исходный код</h2>
+              <span id="source-name"></span>
+            </header>
+            <div id="source-body" class="panel-body code-body">
+              <p id="source-empty" class="empty"></p>
+              <div id="source-code" class="code-display" hidden>
+                <pre id="line-numbers" aria-hidden="true"></pre><pre><code id="code-text"></code></pre>
+              </div>
+            </div>
+          </section>
+          <section class="panel" aria-labelledby="findings-title">
+            <header class="panel-header">
+              <h2 id="findings-title">Замечания</h2>
+              <span id="findings-count"></span>
+            </header>
+            <div id="findings" class="panel-body findings"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

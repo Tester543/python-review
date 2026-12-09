@@ -1,0 +1,6 @@
+fastapi==0.166.0
+starlette==1.10.0
+uvicorn==0.56.0
+python-multipart==0.0.34
+python-docx==1.2.0
+ruff==0.17.6
