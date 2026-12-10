@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from pipeline.knowledge import context_for
 from pipeline.review import FileResult, Finding, LineRange, ReviewInput, SEVERITY_ORDER, review_file
 
 
@@ -108,10 +109,22 @@ def fragments(upload: ReviewInput) -> Iterator[Fragment | None]:
 def request_findings(url: str, fragment: Fragment, covered_lines: list[int], timeout: float = FRAGMENT_TIMEOUT) -> list:
     numbered = "\n".join(f"{number}: {line}" for number, line in enumerate(fragment.lines, fragment.first))
     known = f"На строках {covered_lines} уже есть статические замечания. Ищи независимые логические ошибки."
+    system = PROMPT
+    if environ.get("REVIEW_RAG", "1") != "0":
+        try:
+            hints = context_for("\n".join(fragment.lines))
+        except (OSError, ValueError, KeyError, TypeError):
+            logger.warning("review knowledge catalog unavailable", exc_info=True)
+        else:
+            if hints:
+                system += (
+                    "\nСправочные карточки ниже задают варианты для проверки. Они не доказывают, что в коде есть ошибка. "
+                    "Проверь ветку на конкретном допустимом входе, иначе пропусти подсказку.\n" + hints
+                )
     req = Request(
         f"{url.rstrip('/')}/api/generate",
         data=json.dumps({
-            "model": MODEL, "system": PROMPT, "prompt": f"{known}\n\n{numbered}",
+            "model": MODEL, "system": system, "prompt": f"{known}\n\n{numbered}",
             "format": "json", "stream": False,
             "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 800},
         }, ensure_ascii=False).encode("utf-8"),
