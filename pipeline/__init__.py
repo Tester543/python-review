@@ -1,1 +1,1 @@
-"""Review pipeline with a local demo reviewer."""
+"""Пайплайн статического анализа, поиска карточек и Qwen."""

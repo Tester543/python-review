@@ -1,3 +1,5 @@
+"""Разбиение кода и проверка замечаний локальной модели Qwen."""
+
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
@@ -35,6 +37,8 @@ logger = logging.getLogger("uvicorn.error")
 
 
 class Suggestion(BaseModel):
+    """Поля одного замечания в JSON-ответе Qwen."""
+
     model_config = ConfigDict(str_strip_whitespace=True)
 
     line: int = Field(strict=True, ge=1)
@@ -50,12 +54,15 @@ class Suggestion(BaseModel):
 
 @dataclass(frozen=True)
 class Fragment:
+    """Кусок исходника с номером первой строки и ячейкой."""
+
     cell: int | None
     first: int
     lines: list[str]
 
 
 def source_blocks(source: str) -> Iterator[list[tuple[int, str, int]]]:
+    """Разделить текст по определениям, включая их декораторы."""
     lines = source.removesuffix("\n").split("\n")
     try:
         tree = ast.parse(source)
@@ -83,6 +90,7 @@ def source_blocks(source: str) -> Iterator[list[tuple[int, str, int]]]:
 
 
 def fragments(upload: ReviewInput) -> Iterator[Fragment | None]:
+    """Собрать фрагменты. None обозначает слишком длинную строку."""
     for cell, source in upload.cells or ((None, upload.text),):
         lines = []
         first = 1
@@ -107,6 +115,7 @@ def fragments(upload: ReviewInput) -> Iterator[Fragment | None]:
 
 
 def request_findings(url: str, fragment: Fragment, covered_lines: list[int], timeout: float = FRAGMENT_TIMEOUT) -> list:
+    """Отправить код, статические координаты и справку в Ollama."""
     numbered = "\n".join(f"{number}: {line}" for number, line in enumerate(fragment.lines, fragment.first))
     known = f"На строках {covered_lines} уже есть статические замечания. Ищи независимые логические ошибки."
     system = PROMPT
@@ -140,6 +149,7 @@ def request_findings(url: str, fragment: Fragment, covered_lines: list[int], tim
 
 
 def qwen_steps(upload: ReviewInput, static: FileResult, url: str) -> Iterator[dict | FileResult]:
+    """Выдать этапы Qwen и объединить её замечания со статическими."""
     parts = list(fragments(upload))
     available = [part for part in parts if part is not None]
     selected = available if len(available) <= MAX_FRAGMENTS else [
@@ -152,6 +162,7 @@ def qwen_steps(upload: ReviewInput, static: FileResult, url: str) -> Iterator[di
     invalid = False
     ranges = []
     failed = False
+    # Все фрагменты файла делят один бюджет ожидания.
     deadline = perf_counter() + FILE_TIME_BUDGET
     for index, part in enumerate(selected, 1):
         yield {"stage": "qwen", "fragment": index, "fragments": len(selected)}
@@ -179,6 +190,7 @@ def qwen_steps(upload: ReviewInput, static: FileResult, url: str) -> Iterator[di
                 invalid = True
                 continue
             index = item.line - part.first
+            # Принять замечание только с точной цитатой из строки.
             if not 0 <= index < len(part.lines) or item.evidence not in part.lines[index]:
                 invalid = True
                 continue
@@ -207,10 +219,12 @@ def qwen_steps(upload: ReviewInput, static: FileResult, url: str) -> Iterator[di
 
 
 def with_qwen(upload: ReviewInput, static: FileResult, url: str) -> FileResult:
+    """Вернуть итог Qwen и Ruff по одному файлу."""
     return next(step for step in qwen_steps(upload, static, url) if isinstance(step, FileResult))
 
 
 def review_steps(upload: ReviewInput) -> Iterator[dict | FileResult]:
+    """Выдать этапы анализа и итоговый результат одного файла."""
     yield {"stage": "ruff"}
     static = review_file(upload)
     url = environ.get("OLLAMA_URL", "").strip()
@@ -221,4 +235,5 @@ def review_steps(upload: ReviewInput) -> Iterator[dict | FileResult]:
 
 
 def review_batch(files: list[ReviewInput]) -> list[FileResult]:
+    """Собрать итоги по порядку для вызовов без потока событий."""
     return [next(step for step in review_steps(upload) if isinstance(step, FileResult)) for upload in files]

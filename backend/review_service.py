@@ -1,3 +1,5 @@
+"""Выполнение проверки и сбор результатов по файлам."""
+
 from base64 import b64encode
 from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, replace
@@ -20,6 +22,7 @@ async def review_events(
     prepared: list[ReviewInput | FileResult], reviewer: Reviewer, include_docx: bool, started: float,
     *, history: bool = False,
 ) -> AsyncIterator[dict]:
+    """Проверить подготовленный пакет и выдавать результаты сразу."""
     results = []
     for item in prepared:
         details = {"file_id": item.file_id, "total": len(prepared), "filename": item.filename}
@@ -32,6 +35,7 @@ async def review_events(
                 yield {"event": phase, **details}
                 try:
                     if reviewer is review_batch:
+                        # Анализ выполняется вне цикла событий API.
                         steps = review_steps(item)
                         step = await run_in_threadpool(next, steps, None)
                         while isinstance(step, dict):
@@ -60,6 +64,7 @@ async def review_events(
             "event": "file_done", **details, "status": result.status, "message": result.message,
             "file": asdict(result),
         }
+        # Для локальной истории нужен отдельный Word по каждому файлу.
         if history and include_docx and result.status in ("reviewed", "partial"):
             try:
                 docx = await run_in_threadpool(make_word_report, [result])

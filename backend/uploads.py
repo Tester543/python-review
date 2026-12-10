@@ -1,3 +1,5 @@
+"""Лимиты загрузки и подготовка входных файлов к проверке."""
+
 from asyncio import timeout
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -18,10 +20,13 @@ UPLOAD_TIMEOUT = 30
 
 
 class RequestTooLarge(MultiPartException):
+    """Размер всего HTTP-запроса превысил лимит загрузки."""
+
     pass
 
 
 async def limited_body(request: Request) -> AsyncIterator[bytes]:
+    """Считать общий размер формы по мере получения тела запроса."""
     received = 0
     async for chunk in request.stream():
         received += len(chunk)
@@ -32,6 +37,7 @@ async def limited_body(request: Request) -> AsyncIterator[bytes]:
 
 @asynccontextmanager
 async def upload_form(request: Request) -> AsyncIterator[FormData]:
+    """Разобрать форму с лимитами и закрыть временные файлы."""
     parser = MultiPartParser(request.headers, limited_body(request), max_files=MAX_FILES, max_fields=0)
     async with timeout(UPLOAD_TIMEOUT):
         form = await parser.parse()
@@ -42,6 +48,7 @@ async def upload_form(request: Request) -> AsyncIterator[FormData]:
 
 
 def display_name(filename: str | None, file_id: int) -> str:
+    """Взять имя из пути или подставить позицию файла."""
     name = PurePosixPath((filename or "").replace("\\", "/")).name.strip()
     return name or f"Файл {file_id}"
 
@@ -49,12 +56,14 @@ def display_name(filename: str | None, file_id: int) -> str:
 async def prepare_upload(
     upload: UploadFile, file_id: int
 ) -> ReviewInput | FileResult:
+    """Подготовить исходник или вернуть причину пропуска файла."""
     filename = display_name(upload.filename, file_id)
     extension = PurePosixPath(filename).suffix.lower()
     if extension not in {".py", ".ipynb"}:
         return FileResult(file_id, filename, "rejected", message="Выберите файл .py или .ipynb.")
 
     try:
+        # Дополнительный байт отличает превышение от точного лимита.
         raw = await upload.read(MAX_FILE_BYTES + 1)
     except OSError:
         return FileResult(file_id, filename, "rejected", message="Не удалось прочитать файл.")

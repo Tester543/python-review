@@ -9,6 +9,7 @@ const STATUS = {
   error: "Ошибка",
 };
 const SEVERITY = { high: "Высокая", medium: "Средняя", low: "Низкая" };
+// Текущая проверка live продолжает идти, когда view показывает историю.
 const state = { files: [], pending: false, live: null, view: null, previewVersion: 0, cellOffsets: new Map() };
 const fileProgress = new Map();
 const TOTALS = { reviewed: "Полностью", partial: "Частично", rejected: "Пропущено", error: "Со сбоем" };
@@ -47,6 +48,7 @@ function historyNotice(text = "") {
 async function refreshHistory() {
   const revision = ++historyRefresh;
   const entries = await reviewHistory.recent();
+  // Более позднее обновление списка имеет приоритет.
   if (revision !== historyRefresh) return;
   const list = get("recent-files");
   list.replaceChildren();
@@ -98,6 +100,7 @@ function updateNavigation() {
 }
 
 function displayNames(items, getName) {
+  // Для файлов с одинаковыми именами добавляем позицию в загрузке.
   const counts = new Map();
   for (const item of items) {
     const key = getName(item).toLowerCase();
@@ -114,6 +117,7 @@ function fileSize(size) {
 }
 
 function precheck(file) {
+  // Предупреждения формы дублируют простые проверки API.
   if (!/\.(py|ipynb)$/i.test(file.name)) return "Будет пропущен · нужен файл .py или .ipynb";
   if (file.size > MAX_FILE_KIB * 1024) return `Будет пропущен · больше ${MAX_FILE_KIB} КиБ`;
   if (file.size === 0) return "Будет пропущен · файл пуст";
@@ -181,6 +185,7 @@ function setPending(pending) {
 }
 
 function showProgress(event) {
+  // События обновляют форму и отчёт независимо от открытого экрана.
   const setPhase = (title, detail = "") => {
     get("processing-phase").textContent = get("report-phase").textContent = title;
     get("processing-detail").textContent = get("report-detail").textContent = detail;
@@ -237,6 +242,7 @@ async function readReview(response) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      // Одна строка события может прийти в нескольких сетевых блоках.
       const lines = (buffer + value).split("\n");
       buffer = lines.pop();
       for (const line of lines) {
@@ -259,6 +265,7 @@ async function submitReview() {
   get("processing-detail").textContent = "";
   get("report-phase").textContent = "Принимаем файлы";
   get("report-detail").textContent = "";
+  // Позиции источников остаются привязаны к отчёту этого запуска.
   const run = {
     report: { files: [] }, sources: new Map(state.files.map((file, index) => [index + 1, file])),
     selectedId: null, autoOpen: true, date: Date.now(),
@@ -447,6 +454,7 @@ function renderFindings(result) {
 }
 
 function sourcePreview(filename, text) {
+  // Смещения переводят номера строк в ячейке в позицию на экране.
   const numbers = [];
   const rows = [];
   const offsets = new Map();
@@ -500,6 +508,7 @@ async function renderSelected() {
   try {
     const file = view.sources.get(result.file_id);
     const text = await file.text();
+    // Чтение могло завершиться после переключения на другой файл.
     if (version !== state.previewVersion) return;
     const source = sourcePreview(result.filename, text);
     state.cellOffsets = source.offsets;
@@ -514,6 +523,7 @@ async function renderSelected() {
 }
 
 function downloadReport() {
+  // Преобразуем полученный DOCX из base64 в браузерную загрузку.
   const view = state.view;
   const bytes = Uint8Array.from(atob(view.report.docx_base64), (character) => character.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], {

@@ -1,3 +1,5 @@
+"""Статическая проверка Python через Ruff и AST."""
+
 from __future__ import annotations
 
 import ast
@@ -15,6 +17,8 @@ Source = Literal["ruff", "demo", "qwen"]
 
 @dataclass(frozen=True, slots=True)
 class ReviewInput:
+    """Подготовленный файл или кодовые ячейки одного ноутбука."""
+
     file_id: int
     filename: str
     text: str
@@ -23,6 +27,8 @@ class ReviewInput:
 
 @dataclass(frozen=True, slots=True)
 class Finding:
+    """Замечание с координатами, источником и объяснением."""
+
     line_start: int
     line_end: int
     severity: Severity
@@ -40,6 +46,8 @@ class Finding:
 
 @dataclass(frozen=True, slots=True)
 class LineRange:
+    """Диапазон строк исходника или одной ячейки ноутбука."""
+
     line_start: int
     line_end: int
     cell: int | None = None
@@ -47,6 +55,8 @@ class LineRange:
 
 @dataclass(slots=True)
 class FileResult:
+    """Результат файла с доступными замечаниями и охватом проверки."""
+
     file_id: int
     filename: str
     status: FileStatus
@@ -88,6 +98,7 @@ class RuffUnavailable(RuntimeError):
 
 
 def ruff_findings(upload: ReviewInput, line_counts: dict[int | None, int]) -> list[Finding]:
+    """Запустить Ruff и привязать его координаты к исходнику."""
     filename = upload.filename
     text = upload.text
     if upload.cells:
@@ -125,6 +136,7 @@ def ruff_findings(upload: ReviewInput, line_counts: dict[int | None, int]) -> li
                 position = item.get("cell")
                 if not isinstance(position, int) or not 1 <= position <= len(upload.cells):
                     raise RuffUnavailable("Ruff не вернул номер ячейки.")
+                # Номер Ruff относится к сокращённому списку ячеек.
                 cell = upload.cells[position - 1][0]
             line_count = line_counts[cell]
             row = item["location"]["row"]
@@ -142,6 +154,7 @@ def ruff_findings(upload: ReviewInput, line_counts: dict[int | None, int]) -> li
 
 
 def demo_findings(tree: ast.AST) -> list[Finding]:
+    """Найти пустые обработчики исключений в AST."""
     findings = []
     for node in ast.walk(tree):
         if isinstance(node, ast.ExceptHandler) and len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
@@ -155,6 +168,7 @@ def demo_findings(tree: ast.AST) -> list[Finding]:
 
 
 def review_file(upload: ReviewInput) -> FileResult:
+    """Проверить весь вход Ruff и встроенными правилами."""
     sources = upload.cells or ((None, upload.text),)
     line_counts = {cell: source.removesuffix("\n").count("\n") + 1 for cell, source in sources}
     status: FileStatus = "reviewed"
@@ -206,4 +220,5 @@ def review_file(upload: ReviewInput) -> FileResult:
 
 
 def review_batch(files: list[ReviewInput]) -> list[FileResult]:
+    """Вернуть статический результат для каждого файла по порядку."""
     return [review_file(upload) for upload in files]

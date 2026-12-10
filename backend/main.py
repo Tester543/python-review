@@ -1,3 +1,5 @@
+"""HTTP-маршруты, статика и поток событий Python Review."""
+
 from collections.abc import AsyncIterator
 from hashlib import sha256
 import json
@@ -23,6 +25,7 @@ ASSETS = ("styles.css", "history.js", "app.js")
 
 
 def frontend_html() -> str:
+    """Подставить версии ресурсов из хешей их содержимого."""
     html = (FRONTEND / "index.html").read_text(encoding="utf-8")
     for name in ASSETS:
         version = sha256((FRONTEND / name).read_bytes()).hexdigest()[:12]
@@ -31,6 +34,8 @@ def frontend_html() -> str:
 
 
 class ReviewStream(StreamingResponse):
+    """Передавать события и удерживать слот до закрытия потока."""
+
     def __init__(self, events: AsyncIterator[dict], gate: Lock) -> None:
         self.gate = gate
         super().__init__(
@@ -40,6 +45,7 @@ class ReviewStream(StreamingResponse):
 
     @staticmethod
     async def encode(events: AsyncIterator[dict]) -> AsyncIterator[str]:
+        """Сериализовать каждое событие отдельной строкой JSON."""
         async for event in events:
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
@@ -47,14 +53,17 @@ class ReviewStream(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
+            # Слот освобождается и при обрыве потока на стороне API.
             self.gate.release()
 
 
 def problem(status: int, code: str, message: str) -> JSONResponse:
+    """Вернуть ошибку в формате, который читает фронтенд."""
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
 def create_app(reviewer: Reviewer = review_batch) -> FastAPI:
+    """Создать API. Тесты могут подставить свой reviewer."""
     app = FastAPI(title="Ревью Python", version="0.1.0")
     gate = Lock()
 
@@ -123,6 +132,7 @@ def create_app(reviewer: Reviewer = review_batch) -> FastAPI:
 
             events = review_events(prepared, reviewer, include_docx, started, history=history and stream)
             if stream:
+                # После возврата ответа слот принадлежит потоку.
                 response = ReviewStream(events, gate)
                 streamed = True
                 return response

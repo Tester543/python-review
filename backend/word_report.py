@@ -1,3 +1,5 @@
+"""Формирование Word-отчётов по результатам проверки."""
+
 from datetime import UTC, datetime
 from io import BytesIO
 import re
@@ -20,6 +22,7 @@ INVALID_XML_CHARS = re.compile(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U00
 
 
 def location(finding: Finding | LineRange) -> str:
+    """Подписать строку или диапазон с учётом ячейки ноутбука."""
     if finding.line_start == finding.line_end:
         lines = f"Строка {finding.line_start}"
     else:
@@ -28,6 +31,7 @@ def location(finding: Finding | LineRange) -> str:
 
 
 def make_word_report(files: list[FileResult]) -> bytes:
+    """Собрать один DOCX для переданных результатов."""
     document = Document()
     document.core_properties.title = "Отчёт о проверке Python"
     document.core_properties.author = "Ревью Python"
@@ -56,6 +60,7 @@ def make_word_report(files: list[FileResult]) -> bytes:
         document.add_paragraph(f"Модель — {MODEL}")
 
     for number, file in enumerate(files, 1):
+        # Имена и замечания становятся содержимым XML внутри DOCX.
         name = INVALID_XML_CHARS.sub("", file.filename)
         document.add_heading(f"{number}. {name}", level=1)
         status = document.add_paragraph(STATUSES[file.status])

@@ -1,5 +1,6 @@
 {$REVIEW_HOST:localhost} {
     reverse_proxy app:8000 {
+        # Передавать события проверки браузеру сразу.
         flush_interval -1
     }
 }

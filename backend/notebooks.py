@@ -1,7 +1,10 @@
+"""Извлечение Python-кода из ноутбуков Jupyter."""
+
 import json
 
 
 def code_cells(text: str) -> tuple[tuple[int, str], ...]:
+    """Вернуть непустые кодовые ячейки с исходными номерами."""
     try:
         notebook = json.loads(text)
     except (ValueError, RecursionError) as error:

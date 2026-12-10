@@ -13,6 +13,7 @@ from pipeline.review import ReviewInput
 
 
 def paired_cases():
+    """Подготовить синтетические примеры с ошибками и их исправления."""
     manifest = dedent('''\
         import json
 
@@ -80,6 +81,7 @@ def paired_cases():
 
 
 def long_case():
+    """Проверить, доходит ли Qwen до ошибки в конце длинного файла."""
     block = '''def format_inventory_section_{i}(items):
     """Build a compact label for the inventory section.
 
@@ -106,6 +108,7 @@ def long_case():
 
 
 def run_case(mode, case):
+    """Проверить один пример и вывести результат для сверки."""
     filename, source, wanted_card, expected = case
     environ["REVIEW_RAG"] = mode
     upload = ReviewInput(1, filename + ".py", source)
@@ -135,6 +138,7 @@ if __name__ == "__main__":
     review_batch([ReviewInput(1, "warmup.py", "value = 1\n")])
     durations = {"ast": [], "1": []}
     for index, case in enumerate(paired_cases()):
+        # Чередуем порядок режимов, чтобы снизить влияние прогрева.
         modes = ("ast", "1") if index % 2 == 0 else ("1", "ast")
         for mode in modes:
             durations[mode].append(run_case(mode, case))

@@ -1,1 +1,1 @@
-"""HTTP API for the local review application."""
+"""Веб-бэкенд Python Review."""

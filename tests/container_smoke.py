@@ -10,6 +10,7 @@ import httpx2
 
 
 def wait_until_ready(client: httpx2.Client) -> None:
+    """Дождаться ответа контейнера в пределах таймаута."""
     deadline = monotonic() + 20
     while monotonic() < deadline:
         try:
@@ -23,6 +24,7 @@ def wait_until_ready(client: httpx2.Client) -> None:
 
 
 def check_application(address: str) -> None:
+    """Проверить загрузку файлов, события и Word через HTTP."""
     examples = Path(__file__).resolve().parents[1] / "examples"
     names = ("orders.py", "notebook.ipynb", "clean.py", "broken.ipynb")
     sources = [(examples / name).read_bytes() for name in names[:3]] + [b"{"]

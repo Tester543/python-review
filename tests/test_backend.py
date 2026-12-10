@@ -16,10 +16,12 @@ from pipeline.review import FileResult
 
 
 def file(name, content=b"value = 1\n"):
+    """Подготовить поле multipart для тестовой загрузки."""
     return ("files", (name, content, "application/octet-stream"))
 
 
 def successful(files):
+    """Подменить анализ успешными результатами без Ollama."""
     return [FileResult(item.file_id, item.filename, "reviewed") for item in files]
 
 

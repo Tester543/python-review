@@ -21,6 +21,7 @@ if not exist ".venv\Scripts\python.exe" goto failure
 ".venv\Scripts\python.exe" -m pip --version >nul 2>&1
 if errorlevel 1 ".venv\Scripts\python.exe" -m ensurepip
 if errorlevel 1 goto failure
+rem Skip reinstalling packages when the saved requirements match.
 fc /b requirements.txt ".venv\requirements-installed.txt" >nul 2>&1
 if not errorlevel 1 goto serve
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt

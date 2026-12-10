@@ -129,6 +129,7 @@ h1, h2, p { margin: 0; }
 .code-body { background: #101927; }
 .code-display { position: relative; display: flex; width: max-content; min-width: 100%; padding: 12px 0 20px; font-family: Consolas, monospace; font-size: .9rem; line-height: 1.6; tab-size: 4; }
 .code-display pre { margin: 0; font: inherit; }
+/* При горизонтальной прокрутке номера строк остаются видимыми. */
 #line-numbers { position: sticky; left: 0; z-index: 1; min-width: 48px; padding: 0 10px; text-align: right; color: var(--muted); background: #101927; border-right: 1px solid var(--border); user-select: none; }
 .source-highlight { position: absolute; top: calc(12px + var(--highlight-top, 0px)); left: 0; right: 0; background: #234a53; pointer-events: none; }
 .code-display pre:last-child { position: relative; padding: 0 14px; }
@@ -164,6 +165,7 @@ h1, h2, p { margin: 0; }
   .view-switch .button { flex: 1; min-height: 44px; }
   .view-switch [aria-pressed=true] { color: var(--accent); border-color: #50909a; background: #183640; }
   .split-view { grid-template-columns: minmax(0, 1fr); }
+  /* На узком экране переключатель оставляет одну рабочую панель. */
   .split-view[data-view="findings"] #source-panel, .split-view[data-view="source"] #findings-panel { display: none; }
   .panel { height: clamp(280px, 55vh, 550px); }
   .ambient { inset: -9px; filter: blur(35px); }

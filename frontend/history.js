@@ -1,5 +1,6 @@
 "use strict";
 
+// История и файлы хранятся локально в IndexedDB.
 const reviewHistory = (() => {
   const limit = 5;
   let connection;
@@ -19,6 +20,7 @@ const reviewHistory = (() => {
   }
 
   async function transaction(mode, run) {
+    // Результат доступен после подтверждения всей транзакции.
     const db = await open();
     return new Promise((resolve, reject) => {
       const change = db.transaction("files", mode);
@@ -30,6 +32,7 @@ const reviewHistory = (() => {
 
   return {
     async recent() {
+      // Обратный курсор начинается с самой новой записи.
       const entries = [];
       await transaction("readonly", (files) => {
         files.openCursor(null, "prev").onsuccess = ({ target }) => {
@@ -42,6 +45,7 @@ const reviewHistory = (() => {
       return entries;
     },
     save(entry) {
+      // Сохранение и удаление старых записей выполняются атомарно.
       return transaction("readwrite", (files) => {
         files.add(entry);
         let seen = 0;

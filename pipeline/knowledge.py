@@ -1,3 +1,5 @@
+"""Локальный поиск справочных карточек по AST и BM25."""
+
 import ast
 from collections import Counter
 from dataclasses import dataclass
@@ -27,6 +29,8 @@ COMMON_WORDS = frozenset("the and are from with this that for into function code
 
 @dataclass(frozen=True, slots=True)
 class Card:
+    """Карточка с признаками поиска и подсказкой для Qwen."""
+
     id: str
     title: str
     match: tuple[frozenset[str], ...]
@@ -37,6 +41,7 @@ class Card:
 
 @lru_cache(maxsize=1)
 def load_cards() -> tuple[Card, ...]:
+    """Прочитать каталог и сохранить его в кэше процесса."""
     raw = json.loads(CATALOG.read_text(encoding="utf-8"))
     cards = tuple(
         Card(item["id"], item["title"], tuple(map(frozenset, item["match"])), item["check"], item["control"],
@@ -51,6 +56,7 @@ def load_cards() -> tuple[Card, ...]:
 
 
 def words(text: str) -> list[str]:
+    """Разбить текст и составные идентификаторы на поисковые слова."""
     normalized = CAMEL_BOUNDARY.sub(" ", text).casefold().replace("ё", "е")
     return [word for word in WORDS.findall(normalized)
             if len(word) > 1 and not word.isdecimal() and word not in COMMON_WORDS and not iskeyword(word)]
@@ -58,6 +64,7 @@ def words(text: str) -> list[str]:
 
 @lru_cache(maxsize=1)
 def bm25_index() -> tuple[dict[str, Counter[str]], dict[str, float], float]:
+    """Кэшировать частоты слов, их веса и среднюю длину карточки."""
     documents = {
         card.id: Counter(words(f"{card.title} {card.check} {card.control} {card.keywords}"))
         for card in load_cards()
@@ -70,6 +77,7 @@ def bm25_index() -> tuple[dict[str, Counter[str]], dict[str, float], float]:
 
 
 def query_words(source: str, nodes: list[ast.AST]) -> set[str]:
+    """Собрать слова из имён, комментариев и docstring."""
     try:
         labels = [token.string for token in generate_tokens(StringIO(source).readline) if token.type == COMMENT]
     except (IndentationError, TokenError):
@@ -91,6 +99,7 @@ def query_words(source: str, nodes: list[ast.AST]) -> set[str]:
 
 
 def bm25_score(card_id: str, query: set[str]) -> float:
+    """Оценить совпадение поисковых слов с одной карточкой."""
     documents, idf, average_length = bm25_index()
     document = documents[card_id]
     length_factor = K1 * (1 - B + B * document.total() / average_length)
@@ -101,6 +110,7 @@ def bm25_score(card_id: str, query: set[str]) -> float:
 
 
 def qualified_name(node: ast.AST) -> str:
+    """Восстановить имя вызова из цепочки атрибутов."""
     parts = []
     while isinstance(node, ast.Attribute):
         parts.append(node.attr)
@@ -111,6 +121,7 @@ def qualified_name(node: ast.AST) -> str:
 
 
 def python_signals(nodes: list[ast.AST]) -> set[str]:
+    """Извлечь конструкции Python, по которым отбираются карточки."""
     signals = set()
     async_names = {node.name for node in nodes if isinstance(node, ast.AsyncFunctionDef)}
     for node in nodes:
@@ -167,6 +178,7 @@ def python_signals(nodes: list[ast.AST]) -> set[str]:
 
 
 def select_cards(source: str, *, rank_words: bool = True) -> tuple[Card, ...]:
+    """Отобрать карточки по AST и при rank_words добавить балл BM25."""
     source = dedent(source)
     try:
         nodes = list(ast.walk(ast.parse(source)))
@@ -183,6 +195,7 @@ def select_cards(source: str, *, rank_words: bool = True) -> tuple[Card, ...]:
         ]
         if matches:
             lexical = bm25_score(card.id, query) if query else 0.0
+            # Ограничить вклад слов в итоговый балл.
             bonus = MAX_LEXICAL_BONUS * lexical / (lexical + 2)
             ranked.append((max(matches) + bonus, card.id, card))
     ranked.sort(key=lambda entry: (-entry[0], entry[1]))
@@ -190,6 +203,7 @@ def select_cards(source: str, *, rank_words: bool = True) -> tuple[Card, ...]:
 
 
 def context_for(source: str, *, rank_words: bool = True) -> str:
+    """Включить в промпт только целые карточки в пределах лимита."""
     entries = []
     used = 0
     for card in select_cards(source, rank_words=rank_words):
