@@ -9,7 +9,7 @@ const STATUS = {
   error: "Ошибка",
 };
 const SEVERITY = { high: "Высокая", medium: "Средняя", low: "Низкая" };
-const state = { files: [], pending: false, report: null, selectedId: null, previewVersion: 0, cellOffsets: new Map() };
+const state = { files: [], pending: false, live: null, view: null, previewVersion: 0, cellOffsets: new Map() };
 const fileProgress = new Map();
 const TOTALS = { reviewed: "Полностью", partial: "Частично", rejected: "Пропущено", error: "Со сбоем" };
 
@@ -22,6 +22,9 @@ const chooseButton = get("choose-files");
 const clearButton = get("clear-files");
 const reviewButton = get("review-button");
 const alertBox = get("upload-error");
+const liveButton = get("live-button");
+const historyDate = new Intl.DateTimeFormat("ru", { dateStyle: "short", timeStyle: "short" });
+let historyRefresh = 0;
 
 function element(tag, className, text = "") {
   const item = document.createElement(tag);
@@ -33,6 +36,65 @@ function element(tag, className, text = "") {
 function alertUser(text = "") {
   alertBox.textContent = text;
   alertBox.hidden = !text;
+}
+
+function historyNotice(text = "") {
+  const note = get("history-notice");
+  note.textContent = text;
+  note.hidden = !text;
+}
+
+async function refreshHistory() {
+  const revision = ++historyRefresh;
+  const entries = await reviewHistory.recent();
+  if (revision !== historyRefresh) return;
+  const list = get("recent-files");
+  list.replaceChildren();
+  for (const entry of entries) {
+    const item = element("li", "");
+    const button = element("button", "recent-file");
+    button.type = "button";
+    const name = element("strong", "", entry.result.filename);
+    const details = element("span", "", `${historyDate.format(entry.date)} · ${STATUS[entry.result.status]} · замечаний: ${entry.result.findings.length}`);
+    const action = element("span", "recent-action", "Открыть →");
+    const description = element("span", "recent-description");
+    description.append(name, details);
+    button.append(description, action);
+    button.addEventListener("click", () => {
+      if (state.live) state.live.autoOpen = false;
+      openReport({
+        report: {
+          files: [entry.result], docx_base64: entry.docx_base64,
+          docx_error: entry.docx_base64 ? "" : "Для этого файла Word-отчёт не сохранился.",
+        },
+        sources: new Map([[entry.result.file_id, entry.source]]),
+        selectedId: entry.result.file_id,
+        date: entry.date,
+      });
+    });
+    item.append(button);
+    list.append(item);
+  }
+  get("recent").hidden = !entries.length;
+}
+
+async function remember(event, source) {
+  if (!source || !["reviewed", "partial"].includes(event.file.status)) return;
+  try {
+    await reviewHistory.save({
+      result: event.file, source, docx_base64: event.docx_base64, date: Date.now(),
+    });
+    await refreshHistory();
+    historyNotice();
+  } catch {
+    historyNotice("Не удалось сохранить недавнюю проверку в этом браузере.");
+  }
+}
+
+function updateNavigation() {
+  const active = state.live;
+  liveButton.hidden = !active || state.view === active || (!state.pending && !active.report.files.length);
+  liveButton.textContent = state.pending ? "Текущая проверка" : "Последний запуск";
 }
 
 function displayNames(items, getName) {
@@ -115,6 +177,7 @@ function setPending(pending) {
   chooseButton.disabled = pending;
   reviewButton.textContent = pending ? "Проверяем…" : "Проверить код";
   renderQueue();
+  updateNavigation();
 }
 
 function showProgress(event) {
@@ -138,19 +201,26 @@ function showProgress(event) {
   setPhase("Файл " + event.file_id + " из " + event.total + " · " + label, event.filename);
   if (!uploadView.hidden) renderQueue();
   if (finished && event.file) {
-    state.report.files.push(event.file);
-    const first = state.report.files.length === 1;
-    if (first) state.selectedId = event.file.file_id;
-    showReport();
-    renderResult(first);
+    const run = state.live;
+    run.report.files.push(event.file);
+    const first = run.selectedId === null;
+    if (first) run.selectedId = event.file.file_id;
+    void remember(event, run.sources.get(event.file.file_id));
+    if (state.view === run) renderResult(first);
+    else if (!state.view && run.autoOpen) openReport(run);
   }
 }
 
-function showReport() {
-  if (!resultView.hidden) return;
+function openReport(view) {
+  state.previewVersion++;
+  state.view = view;
+  get("file-tabs").replaceChildren();
+  get("filter-source").value = get("filter-severity").value = "";
   uploadView.hidden = true;
   resultView.hidden = false;
   setPanel("findings");
+  renderResult();
+  updateNavigation();
   get("result-title").focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
@@ -187,7 +257,13 @@ async function submitReview() {
   fileProgress.clear();
   get("processing-phase").textContent = "Принимаем файлы";
   get("processing-detail").textContent = "";
-  state.report = { files: [] };
+  get("report-phase").textContent = "Принимаем файлы";
+  get("report-detail").textContent = "";
+  const run = {
+    report: { files: [] }, sources: new Map(state.files.map((file, index) => [index + 1, file])),
+    selectedId: null, autoOpen: true, date: Date.now(),
+  };
+  state.live = run;
   const started = performance.now();
   const tick = () => {
     const seconds = Math.floor((performance.now() - started) / 1000);
@@ -199,47 +275,53 @@ async function submitReview() {
   try {
     const form = new FormData();
     for (const file of state.files) form.append("files", file, file.name);
-    const response = await fetch("/api/review?include_docx=true&stream=true", { method: "POST", body: form });
+    const response = await fetch("/api/review?include_docx=true&stream=true&history=true", { method: "POST", body: form });
     const result = await readReview(response);
     if (!response.ok || !Array.isArray(result?.files)) {
       throw new Error(result?.error?.message || "Сервис проверки вернул ошибку. Попробуйте ещё раз.");
     }
-    state.report = result;
+    run.report = result;
     const first = result.files.find((file) => file.findings.length > 0)
       || result.files.find((file) => file.status !== "rejected") || result.files[0];
-    if (state.selectedId === null) state.selectedId = first.file_id;
-    const open = resultView.hidden;
-    showReport();
-    renderResult(open);
+    const refresh = run.selectedId === null;
+    if (refresh) run.selectedId = first.file_id;
+    if (state.view === run) renderResult(refresh);
+    else if (!state.view && run.autoOpen) openReport(run);
   } catch (error) {
-    if (!resultView.hidden) {
-      state.report.docx_error = "Связь прервалась. Ниже показаны полученные результаты. Вернитесь к файлам, чтобы запустить проверку ещё раз.";
+    const detail = error instanceof TypeError || error instanceof SyntaxError
+      ? "Связь с сервером прервалась. Файлы остались в списке. Запустите проверку ещё раз."
+      : error.message;
+    run.report.docx_error = detail;
+    if (state.view === run) {
       renderResult(false);
     } else {
-      alertUser(error instanceof TypeError || error instanceof SyntaxError
-        ? "Связь с сервером прервалась. Файлы сохранены в списке. Нажмите «Проверить код» ещё раз."
-        : error.message);
+      alertUser(detail);
     }
   } finally {
     clearInterval(timer);
     fileProgress.clear();
     setPending(false);
-    if (!resultView.hidden) renderResult(false);
+    if (state.view === run) renderResult(false);
   }
 }
 
 function renderResult(refreshSelected = true) {
-  const { files, elapsed_ms: elapsed } = state.report;
-  get("download-report").disabled = !state.report.docx_base64;
-  get("back-button").disabled = state.pending;
-  get("report-progress").hidden = !state.pending;
+  const view = state.view;
+  const { files, elapsed_ms: elapsed } = view.report;
+  const archived = view !== state.live;
+  get("download-report").disabled = !view.report.docx_base64;
+  get("report-progress").hidden = !state.pending || archived;
+  get("report-details").hidden = !files.length;
+  get("report-metrics").hidden = !files.length;
   const wordError = get("word-error");
-  wordError.textContent = state.report.docx_error || "";
-  wordError.hidden = !state.report.docx_error;
+  wordError.textContent = view.report.docx_error || "";
+  wordError.hidden = !view.report.docx_error;
   const count = files.reduce((total, file) => total + file.findings.length, 0);
   const seconds = (elapsed / 1000).toLocaleString("ru", { maximumFractionDigits: 1 });
-  get("report-summary").textContent = `Результаты по ${files.length} из ${state.files.length} · замечаний: ${count}`
-    + (elapsed == null ? "" : ` · ${seconds} с`);
+  get("report-summary").textContent = archived
+    ? `Из истории · ${historyDate.format(view.date)} · замечаний: ${count}`
+    : `Результаты по ${files.length} из ${view.sources.size} · замечаний: ${count}`
+      + (elapsed == null ? "" : ` · ${seconds} с`);
   get("report-metrics").replaceChildren(...Object.entries(TOTALS).map(([status, label]) => {
     const card = element("div", "metric " + status);
     card.append(element("strong", "", String(files.filter((file) => file.status === status).length)),
@@ -255,8 +337,8 @@ function renderResult(refreshSelected = true) {
       tab.type = "button";
       tab.dataset.fileId = String(file.file_id);
       tab.addEventListener("click", () => {
-        if (state.selectedId === file.file_id) return;
-        state.selectedId = file.file_id;
+        if (view.selectedId === file.file_id) return;
+        view.selectedId = file.file_id;
         setPanel("findings");
         get("filter-source").value = get("filter-severity").value = "";
         renderSelected();
@@ -265,9 +347,9 @@ function renderResult(refreshSelected = true) {
     }
     tab.replaceChildren(element("strong", "", names[index]),
       element("span", "tab-status " + file.status, STATUS[file.status]));
-    tab.setAttribute("aria-pressed", String(state.selectedId === file.file_id));
+    tab.setAttribute("aria-pressed", String(view.selectedId === file.file_id));
   });
-  if (refreshSelected) renderSelected();
+  if (refreshSelected && files.length) renderSelected();
 }
 
 function locationLabel(finding) {
@@ -392,12 +474,13 @@ function sourcePreview(filename, text) {
 }
 
 async function renderSelected() {
-  const result = state.report.files.find((file) => file.file_id === state.selectedId);
-  const names = displayNames(state.report.files, (file) => file.filename);
+  const view = state.view;
+  const result = view.report.files.find((file) => file.file_id === view.selectedId);
+  const names = displayNames(view.report.files, (file) => file.filename);
   for (const tab of get("file-tabs").children) {
     tab.setAttribute("aria-pressed", String(tab.dataset.fileId === String(result.file_id)));
   }
-  const position = state.report.files.indexOf(result);
+  const position = view.report.files.indexOf(result);
   get("source-name").textContent = names[position];
   renderCoverage(result);
   renderFindings(result);
@@ -415,7 +498,7 @@ async function renderSelected() {
   }
   empty.textContent = "Открываем исходник…";
   try {
-    const file = state.files[result.file_id - 1];
+    const file = view.sources.get(result.file_id);
     const text = await file.text();
     if (version !== state.previewVersion) return;
     const source = sourcePreview(result.filename, text);
@@ -431,13 +514,14 @@ async function renderSelected() {
 }
 
 function downloadReport() {
-  const bytes = Uint8Array.from(atob(state.report.docx_base64), (character) => character.charCodeAt(0));
+  const view = state.view;
+  const bytes = Uint8Array.from(atob(view.report.docx_base64), (character) => character.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], {
     type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   }));
   const link = element("a");
   link.href = url;
-  link.download = "python-review-" + new Date().toISOString().slice(0, 10) + ".docx";
+  link.download = "python-review-" + new Date(view.date).toISOString().slice(0, 10) + ".docx";
   document.body.append(link);
   link.click();
   link.remove();
@@ -479,17 +563,31 @@ get("download-report").addEventListener("click", downloadReport);
 get("view-findings").addEventListener("click", () => setPanel("findings"));
 get("view-source").addEventListener("click", () => setPanel("source"));
 for (const id of ["filter-source", "filter-severity"]) {
-  get(id).addEventListener("change", () => renderFindings(state.report.files.find((file) => file.file_id === state.selectedId)));
+  get(id).addEventListener("change", () => {
+    const view = state.view;
+    renderFindings(view.report.files.find((file) => file.file_id === view.selectedId));
+  });
 }
 get("back-button").addEventListener("click", () => {
   state.previewVersion++;
-  state.report = null;
-  state.selectedId = null;
-  get("file-tabs").replaceChildren();
-  get("filter-source").value = get("filter-severity").value = "";
+  if (state.live) state.live.autoOpen = false;
+  state.view = null;
   resultView.hidden = true;
   uploadView.hidden = false;
   get("upload-title").focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  updateNavigation();
+});
+liveButton.addEventListener("click", () => openReport(state.live));
+get("clear-history").addEventListener("click", async () => {
+  try {
+    await reviewHistory.clear();
+    await refreshHistory();
+    historyNotice("История очищена.");
+    (chooseButton.disabled ? get("upload-title") : chooseButton).focus();
+  } catch {
+    historyNotice("Не удалось очистить историю.");
+  }
 });
 renderQueue();
+refreshHistory().catch(() => historyNotice("История проверок недоступна в этом браузере."));

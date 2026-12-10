@@ -18,6 +18,7 @@ logger = logging.getLogger("uvicorn.error")
 
 async def review_events(
     prepared: list[ReviewInput | FileResult], reviewer: Reviewer, include_docx: bool, started: float,
+    *, history: bool = False,
 ) -> AsyncIterator[dict]:
     results = []
     for item in prepared:
@@ -55,10 +56,18 @@ async def review_events(
                 result = replace(result, message=f"{detail} Повторная попытка тоже не удалась.")
         logger.info("review stage=file_done file=%s/%s status=%s", item.file_id, len(prepared), result.status)
         results.append(result)
-        yield {
+        completed = {
             "event": "file_done", **details, "status": result.status, "message": result.message,
             "file": asdict(result),
         }
+        if history and include_docx and result.status in ("reviewed", "partial"):
+            try:
+                docx = await run_in_threadpool(make_word_report, [result])
+            except Exception:
+                logger.exception("review stage=file_word_failed file=%s", item.file_id)
+            else:
+                completed["docx_base64"] = b64encode(docx).decode("ascii")
+        yield completed
 
     mode = "qwen" if environ.get("OLLAMA_URL", "").strip() else "demo"
     payload = {"mode": mode, "files": [asdict(result) for result in results]}

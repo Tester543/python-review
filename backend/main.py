@@ -19,7 +19,7 @@ from pipeline.qwen import review_batch
 
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
-ASSETS = ("styles.css", "app.js")
+ASSETS = ("styles.css", "history.js", "app.js")
 
 
 def frontend_html() -> str:
@@ -86,7 +86,9 @@ def create_app(reviewer: Reviewer = review_batch) -> FastAPI:
             },
         }}}},
     )
-    async def review(request: Request, include_docx: bool = False, stream: bool = False) -> Response:
+    async def review(
+        request: Request, include_docx: bool = False, stream: bool = False, history: bool = False,
+    ) -> Response:
         if not gate.acquire(blocking=False):
             return problem(409, "review_busy", "Проверка уже выполняется.")
 
@@ -119,7 +121,7 @@ def create_app(reviewer: Reviewer = review_batch) -> FastAPI:
                     return problem(400, "too_many_files", "Выберите не больше 5 файлов.")
                 return problem(400, "invalid_form", "Не удалось прочитать форму загрузки.")
 
-            events = review_events(prepared, reviewer, include_docx, started)
+            events = review_events(prepared, reviewer, include_docx, started, history=history and stream)
             if stream:
                 response = ReviewStream(events, gate)
                 streamed = True

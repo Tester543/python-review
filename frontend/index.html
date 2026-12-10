@@ -7,6 +7,7 @@
     <title>Ревью Python</title>
     <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/history.js" defer></script>
     <script src="/assets/app.js" defer></script>
   </head>
   <body>
@@ -16,6 +17,7 @@
           <img src="/assets/icon.svg" alt="" width="32" height="32">
           <span>Ревью Python</span>
         </div>
+        <button id="live-button" class="button secondary live-button" type="button" hidden>Текущая проверка</button>
       </div>
     </header>
 
@@ -67,6 +69,17 @@
           <button id="review-button" class="button primary" type="button" disabled>Проверить код</button>
         </div>
         <p class="upload-note">Файлы отправляются на сервер для анализа. Загруженный код не выполняется.</p>
+        <section id="recent" class="recent" aria-labelledby="recent-title" hidden>
+          <div class="recent-header">
+            <div>
+              <h2 id="recent-title">Недавние проверки</h2>
+              <p>Последние пять файлов и их отчёты хранятся в этом браузере.</p>
+            </div>
+            <button id="clear-history" class="button secondary" type="button">Очистить историю</button>
+          </div>
+          <ul id="recent-files" class="recent-files"></ul>
+        </section>
+        <p id="history-notice" class="upload-note" role="status" hidden></p>
       </section>
 
       <section id="result-view" class="result-view" aria-labelledby="result-title" hidden>
@@ -92,6 +105,7 @@
           </div>
           <span id="report-timer" class="elapsed" aria-hidden="true"></span>
         </div>
+        <div id="report-details" hidden>
         <nav id="file-tabs" class="file-tabs" aria-label="Файлы отчёта"></nav>
         <section id="coverage" class="coverage" aria-label="Охват проверки"></section>
         <div class="view-switch" aria-label="Вид отчёта">
@@ -131,6 +145,7 @@
               </div>
             </div>
           </section>
+        </div>
         </div>
       </section>
     </main>

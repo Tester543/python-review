@@ -34,6 +34,7 @@ def test_frontend_is_served():
         assert home.headers["cache-control"] == "no-cache"
         assert "/assets/app.js?v=" in home.text
         assert "/assets/styles.css?v=" in home.text
+        assert "/assets/history.js?v=" in home.text
         assert client.get("/assets/app.js").status_code == 200
         assert client.get("/assets/styles.css").status_code == 200
 
@@ -278,6 +279,26 @@ def test_mixed_five_files_stream_progress_and_keep_rejection_reasons():
         assert completed[3]["message"] == "Не удалось прочитать JSON ноутбука."
         assert report["docx_base64"]
         assert client.post("/api/review", files=[file("next.py")]).status_code == 200
+
+
+def test_history_stream_attaches_one_word_document_per_checked_file():
+    with TestClient(create_app(successful)) as client:
+        response = client.post("/api/review?stream=true&include_docx=true&history=true", files=[
+            file("first.py"), file("ignored.txt"), file("third.py"),
+        ])
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    completed = [event for event in events if event["event"] == "file_done"]
+    assert [event["status"] for event in completed] == ["reviewed", "rejected", "reviewed"]
+    assert "docx_base64" not in completed[1]
+
+    def headings(encoded):
+        document = Document(BytesIO(b64decode(encoded, validate=True)))
+        return [item.text for item in document.paragraphs if item.style.name == "Heading 1"]
+
+    assert headings(completed[0]["docx_base64"]) == ["1. first.py"]
+    assert headings(completed[2]["docx_base64"]) == ["1. third.py"]
+    assert headings(events[-1]["report"]["docx_base64"]) == ["1. first.py", "2. ignored.txt", "3. third.py"]
 
 
 def test_failed_files_are_retried_once_and_do_not_abort_other_files():
