@@ -32,6 +32,17 @@ class Finding:
     recommendation: str
     rule: str | None = None
     cell: int | None = None
+    evidence: str | None = None
+    scenario: str | None = None
+    expected: str | None = None
+    actual: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LineRange:
+    line_start: int
+    line_end: int
+    cell: int | None = None
 
 
 @dataclass(slots=True)
@@ -41,6 +52,10 @@ class FileResult:
     status: FileStatus
     findings: list[Finding] = field(default_factory=list)
     message: str | None = None
+    total_lines: int = 0
+    ruff_status: Literal["not_run", "complete", "partial", "unavailable"] = "not_run"
+    qwen_status: Literal["not_run", "disabled", "complete", "partial", "failed"] = "not_run"
+    qwen_ranges: list[LineRange] = field(default_factory=list)
 
 
 RUFF_RULES = {
@@ -144,11 +159,13 @@ def review_file(upload: ReviewInput) -> FileResult:
     line_counts = {cell: source.removesuffix("\n").count("\n") + 1 for cell, source in sources}
     status: FileStatus = "reviewed"
     message = None
+    ruff_status = "complete"
     try:
         findings = ruff_findings(upload, line_counts)
     except RuffUnavailable:
         findings = []
         status = "partial"
+        ruff_status = "unavailable"
         message = "Ruff недоступен. Выполнена только проверка простыми правилами."
 
     deep_syntax = False
@@ -175,13 +192,17 @@ def review_file(upload: ReviewInput) -> FileResult:
     )
     if any(item.rule == "invalid-syntax" for item in findings):
         status = "partial"
+        ruff_status = "partial"
         message = (
             "Синтаксическая ошибка в ноутбуке. Ruff мог пропустить замечания в других ячейках."
             if upload.cells else "Синтаксическая ошибка. Часть проверок могла не выполниться."
         )
     if not findings and status == "reviewed":
         message = "Базовые проверки замечаний не нашли."
-    return FileResult(upload.file_id, upload.filename, status, findings, message)
+    return FileResult(
+        upload.file_id, upload.filename, status, findings, message,
+        total_lines=sum(line_counts.values()), ruff_status=ruff_status,
+    )
 
 
 def review_batch(files: list[ReviewInput]) -> list[FileResult]:

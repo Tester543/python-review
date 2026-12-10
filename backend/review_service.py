@@ -8,6 +8,7 @@ from time import perf_counter
 from starlette.concurrency import run_in_threadpool
 
 from backend.word_report import make_word_report
+from pipeline.qwen import review_batch, review_steps
 from pipeline.review import FileResult, ReviewInput
 
 
@@ -29,8 +30,16 @@ async def review_events(
                 logger.info("review stage=%s file=%s/%s", phase, item.file_id, len(prepared))
                 yield {"event": phase, **details}
                 try:
-                    reviewed = await run_in_threadpool(reviewer, [item])
-                    result = next((entry for entry in reviewed if entry.file_id == item.file_id), None)
+                    if reviewer is review_batch:
+                        steps = review_steps(item)
+                        step = await run_in_threadpool(next, steps, None)
+                        while isinstance(step, dict):
+                            yield {"event": "phase", **details, **step}
+                            step = await run_in_threadpool(next, steps, None)
+                        result = step
+                    else:
+                        reviewed = await run_in_threadpool(reviewer, [item])
+                        result = next((entry for entry in reviewed if entry.file_id == item.file_id), None)
                 except Exception:
                     logger.exception("review stage=failed file=%s attempt=%s", item.file_id, attempt)
                     result = None
@@ -46,7 +55,10 @@ async def review_events(
                 result = replace(result, message=f"{detail} Повторная попытка тоже не удалась.")
         logger.info("review stage=file_done file=%s/%s status=%s", item.file_id, len(prepared), result.status)
         results.append(result)
-        yield {"event": "file_done", **details, "status": result.status, "message": result.message}
+        yield {
+            "event": "file_done", **details, "status": result.status, "message": result.message,
+            "file": asdict(result),
+        }
 
     mode = "qwen" if environ.get("OLLAMA_URL", "").strip() else "demo"
     payload = {"mode": mode, "files": [asdict(result) for result in results]}

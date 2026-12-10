@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Локальная проверка Python-файлов с Ruff и демонстрационными правилами.">
+    <meta name="description" content="Ревью Python-файлов и Jupyter-ноутбуков с Ruff, Qwen и Word-отчётом.">
     <title>Ревью Python</title>
     <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/styles.css">
@@ -23,7 +23,7 @@
       <section id="upload-view" class="upload-view" aria-labelledby="upload-title">
         <div class="intro">
           <h1 id="upload-title" tabindex="-1">Проверка Python-кода</h1>
-          <p>Загрузите файлы и получите замечания с номерами строк.</p>
+          <p>Загрузите Python-файлы или ноутбуки Jupyter, чтобы получить замечания с привязкой к коду.</p>
         </div>
 
         <div class="upload-shell">
@@ -38,19 +38,20 @@
                   </svg>
                 </div>
                 <p>Перетащите файлы сюда</p>
-                <button id="choose-files" class="button secondary" type="button">Выбрать файлы</button>
+                <button id="choose-files" class="button primary" type="button">Выбрать файлы</button>
                 <span class="limits">До 5 файлов .py или .ipynb, каждый до 256 КиБ</span>
               </div>
               <div id="processing" class="processing" role="status" hidden>
                 <span class="spinner" aria-hidden="true"></span>
                 <strong id="processing-phase">Принимаем файлы</strong>
                 <span id="processing-detail"></span>
+                <span id="upload-timer" class="elapsed" aria-hidden="true"></span>
               </div>
               <input id="file-input" type="file" accept=".py,.ipynb" multiple hidden>
             </div>
             <div id="queue" class="queue" hidden>
               <div class="queue-heading">
-                <span>Выбранные файлы</span>
+                <span id="queue-summary">Выбранные файлы</span>
                 <div class="queue-controls">
                   <span id="file-counter"></span>
                   <button id="clear-files" class="button secondary" type="button">Очистить всё</button>
@@ -62,9 +63,10 @@
         </div>
 
         <p id="upload-error" class="alert" role="alert" hidden></p>
-        <div class="actions">
+        <div class="actions" id="upload-actions" hidden>
           <button id="review-button" class="button primary" type="button" disabled>Проверить код</button>
         </div>
+        <p class="upload-note">Файлы отправляются на сервер для анализа. Загруженный код не выполняется.</p>
       </section>
 
       <section id="result-view" class="result-view" aria-labelledby="result-title" hidden>
@@ -82,26 +84,52 @@
           </div>
         </header>
 
+        <div id="report-metrics" class="report-metrics" aria-label="Итоги проверки"></div>
+        <div id="report-progress" class="report-progress" hidden>
+          <div role="status">
+            <strong id="report-phase"></strong>
+            <span id="report-detail"></span>
+          </div>
+          <span id="report-timer" class="elapsed" aria-hidden="true"></span>
+        </div>
         <nav id="file-tabs" class="file-tabs" aria-label="Файлы отчёта"></nav>
-        <div class="split-view">
-          <section class="panel" aria-labelledby="source-title">
-            <header class="panel-header">
-              <h2 id="source-title">Исходный код</h2>
-              <span id="source-name"></span>
-            </header>
-            <div id="source-body" class="panel-body code-body">
-              <p id="source-empty" class="empty"></p>
-              <div id="source-code" class="code-display" hidden>
-                <pre id="line-numbers" aria-hidden="true"></pre><pre><code id="code-text"></code></pre>
-              </div>
-            </div>
-          </section>
-          <section class="panel" aria-labelledby="findings-title">
+        <section id="coverage" class="coverage" aria-label="Охват проверки"></section>
+        <div class="view-switch" aria-label="Вид отчёта">
+          <button id="view-findings" class="button secondary" type="button" aria-controls="findings-panel" aria-pressed="true">Замечания</button>
+          <button id="view-source" class="button secondary" type="button" aria-controls="source-panel" aria-pressed="false">Код</button>
+        </div>
+        <div id="report-view" class="split-view" data-view="findings">
+          <section id="findings-panel" class="panel" aria-labelledby="findings-title">
             <header class="panel-header">
               <h2 id="findings-title">Замечания</h2>
               <span id="findings-count"></span>
             </header>
+            <div id="filters" class="filters" hidden>
+              <label>Источник
+                <select id="filter-source">
+                  <option value="">Все</option><option value="ruff">Ruff</option><option value="qwen">Qwen</option><option value="demo">Проверка Python</option>
+                </select>
+              </label>
+              <label>Важность
+                <select id="filter-severity">
+                  <option value="">Любая</option><option value="high">Высокая</option><option value="medium">Средняя</option><option value="low">Низкая</option>
+                </select>
+              </label>
+            </div>
             <div id="findings" class="panel-body findings"></div>
+          </section>
+          <section id="source-panel" class="panel" aria-labelledby="source-title">
+            <header class="panel-header">
+              <h2 id="source-title">Исходный код</h2>
+              <span id="source-name"></span>
+            </header>
+            <div id="source-body" class="panel-body code-body" tabindex="0" aria-labelledby="source-title">
+              <p id="source-empty" class="empty"></p>
+              <div id="source-code" class="code-display" hidden>
+                <div id="source-highlight" class="source-highlight" aria-hidden="true" hidden></div>
+                <pre id="line-numbers" aria-hidden="true"></pre><pre><code id="code-text"></code></pre>
+              </div>
+            </div>
           </section>
         </div>
       </section>

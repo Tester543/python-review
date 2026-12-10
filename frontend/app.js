@@ -11,6 +11,7 @@ const STATUS = {
 const SEVERITY = { high: "Высокая", medium: "Средняя", low: "Низкая" };
 const state = { files: [], pending: false, report: null, selectedId: null, previewVersion: 0, cellOffsets: new Map() };
 const fileProgress = new Map();
+const TOTALS = { reviewed: "Полностью", partial: "Частично", rejected: "Пропущено", error: "Со сбоем" };
 
 const get = (id) => document.getElementById(id);
 const uploadView = get("upload-view");
@@ -58,6 +59,7 @@ function precheck(file) {
 }
 
 function renderQueue() {
+  const eligible = state.files.filter((file) => !precheck(file)).length;
   const names = displayNames(state.files, (file) => file.name);
   const list = get("file-list");
   list.replaceChildren();
@@ -86,9 +88,12 @@ function renderQueue() {
     list.append(row);
   });
   get("queue").hidden = state.files.length === 0;
+  get("upload-actions").hidden = state.files.length === 0;
+  get("queue-summary").textContent = eligible === state.files.length ? "Выбранные файлы"
+    : eligible ? `Будут проверены ${eligible} из ${state.files.length}` : "Нет подходящих файлов для проверки";
   get("file-counter").textContent = state.files.length + " из " + MAX_FILES;
   clearButton.disabled = state.pending;
-  reviewButton.disabled = state.pending || state.files.length === 0;
+  reviewButton.disabled = state.pending || eligible === 0;
 }
 
 function addFiles(added) {
@@ -113,22 +118,41 @@ function setPending(pending) {
 }
 
 function showProgress(event) {
-  const phase = get("processing-phase");
-  const detail = get("processing-detail");
+  const setPhase = (title, detail = "") => {
+    get("processing-phase").textContent = get("report-phase").textContent = title;
+    get("processing-detail").textContent = get("report-detail").textContent = detail;
+  };
   if (event.event === "word") {
-    phase.textContent = "Формируем Word-отчёт";
-    detail.textContent = "";
+    setPhase("Формируем Word-отчёт");
     return;
   }
+  if (!["checking", "retrying", "phase", "file_done"].includes(event.event)) return;
   const finished = event.event === "file_done";
   const label = finished ? STATUS[event.status]
+    : event.stage === "ruff" ? "Проверка Ruff"
+    : event.stage === "qwen" ? `Qwen · фрагмент ${event.fragment} из ${event.fragments}`
     : event.event === "retrying" ? "Повторная попытка" : "Проверяем";
   const warning = finished && event.status !== "reviewed";
   const reason = warning && event.message ? " · " + event.message : "";
   fileProgress.set(event.file_id, { label: label + reason, warning });
-  phase.textContent = "Файл " + event.file_id + " из " + event.total + " · " + label;
-  detail.textContent = event.filename;
-  renderQueue();
+  setPhase("Файл " + event.file_id + " из " + event.total + " · " + label, event.filename);
+  if (!uploadView.hidden) renderQueue();
+  if (finished && event.file) {
+    state.report.files.push(event.file);
+    const first = state.report.files.length === 1;
+    if (first) state.selectedId = event.file.file_id;
+    showReport();
+    renderResult(first);
+  }
+}
+
+function showReport() {
+  if (!resultView.hidden) return;
+  uploadView.hidden = true;
+  resultView.hidden = false;
+  setPanel("findings");
+  get("result-title").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 async function readReview(response) {
@@ -158,11 +182,19 @@ async function readReview(response) {
 }
 
 async function submitReview() {
-  if (state.pending || state.files.length === 0) return;
+  if (state.pending || !state.files.some((file) => !precheck(file))) return;
   alertUser();
   fileProgress.clear();
   get("processing-phase").textContent = "Принимаем файлы";
   get("processing-detail").textContent = "";
+  state.report = { files: [] };
+  const started = performance.now();
+  const tick = () => {
+    const seconds = Math.floor((performance.now() - started) / 1000);
+    get("upload-timer").textContent = get("report-timer").textContent = `${seconds} с`;
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
   setPending(true);
   try {
     const form = new FormData();
@@ -175,49 +207,67 @@ async function submitReview() {
     state.report = result;
     const first = result.files.find((file) => file.findings.length > 0)
       || result.files.find((file) => file.status !== "rejected") || result.files[0];
-    state.selectedId = first.file_id;
-    renderResult();
-    uploadView.hidden = true;
-    resultView.hidden = false;
-    get("result-title").focus();
-    window.scrollTo(0, 0);
+    if (state.selectedId === null) state.selectedId = first.file_id;
+    const open = resultView.hidden;
+    showReport();
+    renderResult(open);
   } catch (error) {
-    alertUser(error instanceof TypeError || error instanceof SyntaxError
-      ? "Связь с сервером прервалась. Файлы сохранены в списке. Нажмите «Проверить код» ещё раз."
-      : error.message);
+    if (!resultView.hidden) {
+      state.report.docx_error = "Связь прервалась. Ниже показаны полученные результаты. Вернитесь к файлам, чтобы запустить проверку ещё раз.";
+      renderResult(false);
+    } else {
+      alertUser(error instanceof TypeError || error instanceof SyntaxError
+        ? "Связь с сервером прервалась. Файлы сохранены в списке. Нажмите «Проверить код» ещё раз."
+        : error.message);
+    }
   } finally {
+    clearInterval(timer);
     fileProgress.clear();
     setPending(false);
+    if (!resultView.hidden) renderResult(false);
   }
 }
 
-function renderResult() {
+function renderResult(refreshSelected = true) {
   const { files, elapsed_ms: elapsed } = state.report;
   get("download-report").disabled = !state.report.docx_base64;
+  get("back-button").disabled = state.pending;
+  get("report-progress").hidden = !state.pending;
   const wordError = get("word-error");
   wordError.textContent = state.report.docx_error || "";
   wordError.hidden = !state.report.docx_error;
   const count = files.reduce((total, file) => total + file.findings.length, 0);
-  const skipped = files.filter((file) => file.status === "rejected").length;
   const seconds = (elapsed / 1000).toLocaleString("ru", { maximumFractionDigits: 1 });
-  const summary = "Файлов: " + files.length + " · замечаний: " + count + " · " + seconds + " с";
-  get("report-summary").textContent = skipped === files.length
-    ? "Проверка не выполнена · пропущено файлов: " + skipped
-    : summary + (skipped ? " · пропущено: " + skipped : "");
+  get("report-summary").textContent = `Результаты по ${files.length} из ${state.files.length} · замечаний: ${count}`
+    + (elapsed == null ? "" : ` · ${seconds} с`);
+  get("report-metrics").replaceChildren(...Object.entries(TOTALS).map(([status, label]) => {
+    const card = element("div", "metric " + status);
+    card.append(element("strong", "", String(files.filter((file) => file.status === status).length)),
+      element("span", "", label));
+    return card;
+  }));
   const names = displayNames(files, (file) => file.filename);
   const tabs = get("file-tabs");
-  tabs.replaceChildren();
   files.forEach((file, index) => {
-    const tab = element("button", "file-tab", names[index] + " · " + STATUS[file.status]);
-    tab.type = "button";
-    tab.dataset.fileId = String(file.file_id);
-    tab.addEventListener("click", () => {
-      state.selectedId = file.file_id;
-      renderSelected();
-    });
-    tabs.append(tab);
+    let tab = tabs.children[index];
+    if (!tab) {
+      tab = element("button", "file-tab");
+      tab.type = "button";
+      tab.dataset.fileId = String(file.file_id);
+      tab.addEventListener("click", () => {
+        if (state.selectedId === file.file_id) return;
+        state.selectedId = file.file_id;
+        setPanel("findings");
+        get("filter-source").value = get("filter-severity").value = "";
+        renderSelected();
+      });
+      tabs.append(tab);
+    }
+    tab.replaceChildren(element("strong", "", names[index]),
+      element("span", "tab-status " + file.status, STATUS[file.status]));
+    tab.setAttribute("aria-pressed", String(state.selectedId === file.file_id));
   });
-  renderSelected();
+  if (refreshSelected) renderSelected();
 }
 
 function locationLabel(finding) {
@@ -237,22 +287,81 @@ function findingCard(finding) {
     const preview = get("source-code");
     const offset = finding.cell == null ? 0 : state.cellOffsets.get(finding.cell);
     if (preview.hidden || offset === undefined) return;
+    setPanel("source");
     const spacing = parseFloat(getComputedStyle(preview).lineHeight);
-    get("source-body").scrollTop = (offset + finding.line_start - 1) * spacing;
+    const top = (offset + finding.line_start - 1) * spacing;
+    const highlight = get("source-highlight");
+    highlight.style.setProperty("--highlight-top", `${top}px`);
+    highlight.style.height = `${(finding.line_end - finding.line_start + 1) * spacing}px`;
+    highlight.hidden = false;
+    const body = get("source-body");
+    body.scrollTop = Math.max(0, top - spacing * 2);
+    body.focus({ preventScroll: true });
+    get("source-panel").scrollIntoView({ block: "nearest" });
   });
   const sources = { ruff: "Ruff" + (finding.rule ? " " + finding.rule : ""), qwen: "Qwen", demo: "Проверка Python" };
-  const source = sources[finding.source];
+  const source = finding.source === "qwen" ? "Qwen · гипотеза" : sources[finding.source];
   meta.append(
     element("span", "severity " + finding.severity, SEVERITY[finding.severity]),
     element("span", "source", source), lines,
   );
   card.append(meta, element("h3", "", finding.observation));
-  for (const [label, text] of [["Риск", finding.risk], ["Что изменить", finding.recommendation]]) {
+  if (finding.evidence) card.append(element("code", "finding-evidence", finding.evidence));
+  for (const [label, text] of [
+    ["Риск", finding.risk], ["Сценарий", finding.scenario], ["Ожидалось", finding.expected],
+    ["По оценке модели", finding.actual],
+    [finding.source === "qwen" ? "Что проверить" : "Что изменить", finding.recommendation],
+  ]) {
+    if (!text) continue;
     const detail = element("p");
     detail.append(element("strong", "", label + " — "), document.createTextNode(text));
     card.append(detail);
   }
   return card;
+}
+
+function setPanel(view) {
+  get("report-view").dataset.view = view;
+  get("view-findings").setAttribute("aria-pressed", String(view === "findings"));
+  get("view-source").setAttribute("aria-pressed", String(view === "source"));
+}
+
+function renderCoverage(result) {
+  const coverage = get("coverage");
+  coverage.replaceChildren();
+  const ruff = { complete: `Весь код · ${result.total_lines} стр.`, partial: "Частичная проверка", unavailable: "Недоступен" };
+  const qwen = { disabled: "Не подключена", failed: "Сбой модели", partial: "Частичная проверка", complete: "Весь код" };
+  for (const [name, text] of [["Ruff", ruff[result.ruff_status]], ["Qwen", qwen[result.qwen_status]]]) {
+    if (!text) continue;
+    const label = element("div", "coverage-item");
+    label.append(element("strong", "", name), element("span", "", text));
+    if (name === "Qwen" && result.qwen_ranges?.length) {
+      label.append(element("small", "", result.qwen_ranges.map(locationLabel).join(" · ")
+        + ` · всего ${result.total_lines} стр.`));
+    }
+    coverage.append(label);
+  }
+  coverage.hidden = !coverage.childElementCount;
+}
+
+function renderFindings(result) {
+  const source = get("filter-source").value;
+  const severity = get("filter-severity").value;
+  const visible = result.findings.filter((finding) => (!source || finding.source === source)
+    && (!severity || finding.severity === severity));
+  get("filters").hidden = !result.findings.length;
+  get("findings-count").textContent = visible.length === result.findings.length
+    ? STATUS[result.status] + " · " + visible.length : `${visible.length} из ${result.findings.length}`;
+  const panel = get("findings");
+  panel.replaceChildren();
+  if (result.message) panel.append(element("p", "empty report-note", result.message));
+  if (!visible.length && result.findings.length) {
+    panel.append(element("p", "empty", "По этим фильтрам замечаний нет."));
+  } else if (!visible.length && !result.message) {
+    panel.append(element("p", "empty", "На проверенных строках замечаний нет."));
+  }
+  for (const finding of visible) panel.append(findingCard(finding));
+  panel.scrollTop = 0;
 }
 
 function sourcePreview(filename, text) {
@@ -290,19 +399,15 @@ async function renderSelected() {
   }
   const position = state.report.files.indexOf(result);
   get("source-name").textContent = names[position];
-  get("findings-count").textContent = result.status === "rejected"
-    ? STATUS[result.status] : STATUS[result.status] + " · " + result.findings.length;
-  const panel = get("findings");
-  panel.replaceChildren();
-  if (result.message) panel.append(element("p", "empty", result.message));
-  for (const finding of result.findings) panel.append(findingCard(finding));
-  panel.scrollTop = 0;
+  renderCoverage(result);
+  renderFindings(result);
 
   const version = ++state.previewVersion;
   const empty = get("source-empty");
   const preview = get("source-code");
   state.cellOffsets.clear();
   preview.hidden = true;
+  get("source-highlight").hidden = true;
   empty.hidden = false;
   if (result.status === "rejected") {
     empty.textContent = "Файл пропущен при загрузке.";
@@ -332,7 +437,7 @@ function downloadReport() {
   }));
   const link = element("a");
   link.href = url;
-  link.download = "python-review.docx";
+  link.download = "python-review-" + new Date().toISOString().slice(0, 10) + ".docx";
   document.body.append(link);
   link.click();
   link.remove();
@@ -371,10 +476,17 @@ window.addEventListener("drop", (event) => {
 });
 reviewButton.addEventListener("click", submitReview);
 get("download-report").addEventListener("click", downloadReport);
+get("view-findings").addEventListener("click", () => setPanel("findings"));
+get("view-source").addEventListener("click", () => setPanel("source"));
+for (const id of ["filter-source", "filter-severity"]) {
+  get(id).addEventListener("change", () => renderFindings(state.report.files.find((file) => file.file_id === state.selectedId)));
+}
 get("back-button").addEventListener("click", () => {
   state.previewVersion++;
   state.report = null;
   state.selectedId = null;
+  get("file-tabs").replaceChildren();
+  get("filter-source").value = get("filter-severity").value = "";
   resultView.hidden = true;
   uploadView.hidden = false;
   get("upload-title").focus({ preventScroll: true });

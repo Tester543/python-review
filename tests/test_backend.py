@@ -31,6 +31,9 @@ def test_frontend_is_served():
         assert "Выбрать файлы" in home.text
         assert "до 256 КиБ" in home.text
         assert "Загрузить пример" not in home.text
+        assert home.headers["cache-control"] == "no-cache"
+        assert "/assets/app.js?v=" in home.text
+        assert "/assets/styles.css?v=" in home.text
         assert client.get("/assets/app.js").status_code == 200
         assert client.get("/assets/styles.css").status_code == 200
 
@@ -260,17 +263,19 @@ def test_mixed_five_files_stream_progress_and_keep_rejection_reasons():
         assert response.headers["content-type"].startswith("application/x-ndjson")
         events = [json.loads(line) for line in response.text.splitlines()]
         assert [(event["event"], event.get("file_id")) for event in events] == [
-            ("checking", 1), ("file_done", 1), ("file_done", 2),
-            ("checking", 3), ("file_done", 3), ("file_done", 4),
-            ("checking", 5), ("file_done", 5), ("word", None), ("result", None),
+            ("checking", 1), ("phase", 1), ("file_done", 1), ("file_done", 2),
+            ("checking", 3), ("phase", 3), ("file_done", 3), ("file_done", 4),
+            ("checking", 5), ("phase", 5), ("file_done", 5), ("word", None), ("result", None),
         ]
         report = events[-1]["report"]
         assert [item["status"] for item in report["files"]] == [
             "reviewed", "rejected", "reviewed", "rejected", "reviewed",
         ]
         assert report["files"][0]["findings"][0]["line_start"] == 1101
-        assert events[2]["message"] == "Файл превышает 256 КиБ."
-        assert events[5]["message"] == "Не удалось прочитать JSON ноутбука."
+        completed = [event["file"] for event in events if event["event"] == "file_done"]
+        assert completed == report["files"]
+        assert completed[1]["message"] == "Файл превышает 256 КиБ."
+        assert completed[3]["message"] == "Не удалось прочитать JSON ноутбука."
         assert report["docx_base64"]
         assert client.post("/api/review", files=[file("next.py")]).status_code == 200
 

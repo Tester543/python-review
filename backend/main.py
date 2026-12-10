@@ -1,11 +1,12 @@
 from collections.abc import AsyncIterator
+from hashlib import sha256
 import json
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException
@@ -18,6 +19,15 @@ from pipeline.qwen import review_batch
 
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+ASSETS = ("styles.css", "app.js")
+
+
+def frontend_html() -> str:
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    for name in ASSETS:
+        version = sha256((FRONTEND / name).read_bytes()).hexdigest()[:12]
+        html = html.replace(f"/assets/{name}", f"/assets/{name}?v={version}")
+    return html
 
 
 class ReviewStream(StreamingResponse):
@@ -49,8 +59,8 @@ def create_app(reviewer: Reviewer = review_batch) -> FastAPI:
     gate = Lock()
 
     @app.get("/", include_in_schema=False)
-    async def index() -> FileResponse:
-        return FileResponse(FRONTEND / "index.html")
+    async def index() -> HTMLResponse:
+        return HTMLResponse(frontend_html(), headers={"Cache-Control": "no-cache"})
 
     @app.get("/healthz", include_in_schema=False)
     async def health() -> dict[str, str]:

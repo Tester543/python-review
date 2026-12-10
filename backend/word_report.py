@@ -1,10 +1,12 @@
+from datetime import UTC, datetime
 from io import BytesIO
 import re
 
 from docx import Document
 from docx.shared import Mm, Pt, RGBColor
 
-from pipeline.review import FileResult, Finding
+from pipeline.qwen import MODEL
+from pipeline.review import FileResult, Finding, LineRange
 
 
 STATUSES = {
@@ -17,7 +19,7 @@ SEVERITIES = {"high": "высокая", "medium": "средняя", "low": "ни
 INVALID_XML_CHARS = re.compile(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
-def location(finding: Finding) -> str:
+def location(finding: Finding | LineRange) -> str:
     if finding.line_start == finding.line_end:
         lines = f"Строка {finding.line_start}"
     else:
@@ -42,19 +44,33 @@ def make_word_report(files: list[FileResult]) -> bytes:
     document.styles["Title"].font.color.rgb = RGBColor(0, 0, 0)
     document.add_paragraph("Отчёт о проверке Python", style="Title")
 
-    passed = sum(file.status in ("reviewed", "partial") for file in files)
-    skipped = sum(file.status == "rejected" for file in files)
+    counts = {status: sum(file.status == status for file in files) for status in STATUSES}
     findings = sum(len(file.findings) for file in files)
     document.add_paragraph(
-        f"Файлов в загрузке — {len(files)}. Проверено полностью или частично — {passed}. "
-        f"Пропущено — {skipped}. Замечаний — {findings}."
+        f"Файлов — {len(files)}. Проверено полностью — {counts['reviewed']}. "
+        f"Частично — {counts['partial']}. Пропущено — {counts['rejected']}. "
+        f"Со сбоем — {counts['error']}. Замечаний — {findings}."
     )
+    document.add_paragraph(datetime.now(UTC).strftime("%d.%m.%Y, %H:%M UTC"))
+    if any(file.qwen_status in ("complete", "partial", "failed") for file in files):
+        document.add_paragraph(f"Модель — {MODEL}")
 
     for number, file in enumerate(files, 1):
         name = INVALID_XML_CHARS.sub("", file.filename)
         document.add_heading(f"{number}. {name}", level=1)
         status = document.add_paragraph(STATUSES[file.status])
         status.paragraph_format.keep_with_next = bool(file.message or file.findings)
+        if file.ruff_status == "complete":
+            document.add_paragraph(f"Ruff — весь код, {file.total_lines} стр.")
+        elif file.ruff_status == "partial":
+            document.add_paragraph("Ruff — частичная проверка из-за синтаксиса.")
+        elif file.ruff_status == "unavailable":
+            document.add_paragraph("Ruff — недоступен.")
+        if file.qwen_ranges:
+            ranges = [location(item) for item in file.qwen_ranges]
+            document.add_paragraph(f"Qwen — {', '.join(ranges)}. Всего в исходнике {file.total_lines} стр.")
+        elif file.qwen_status in ("failed", "partial"):
+            document.add_paragraph("Qwen — нет проверенных диапазонов.")
         if file.message:
             document.add_paragraph(INVALID_XML_CHARS.sub("", file.message))
         for finding in file.findings:
@@ -64,13 +80,19 @@ def make_word_report(files: list[FileResult]) -> bytes:
             context.paragraph_format.keep_with_next = True
             for label, value in (
                 ("Наблюдение", finding.observation),
+                ("Цитата", finding.evidence),
                 ("Риск", finding.risk),
-                ("Рекомендация", finding.recommendation),
+                ("Сценарий", finding.scenario),
+                ("Ожидалось", finding.expected),
+                ("По оценке модели", finding.actual),
+                ("Что проверить" if finding.source == "qwen" else "Рекомендация", finding.recommendation),
             ):
+                if not value:
+                    continue
                 paragraph = document.add_paragraph()
                 paragraph.add_run(f"{label} — ").bold = True
                 paragraph.add_run(INVALID_XML_CHARS.sub("", value))
-                paragraph.paragraph_format.keep_with_next = label != "Рекомендация"
+                paragraph.paragraph_format.keep_with_next = label not in ("Рекомендация", "Что проверить")
 
     content = BytesIO()
     document.save(content)
