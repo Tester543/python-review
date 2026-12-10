@@ -110,9 +110,10 @@ def request_findings(url: str, fragment: Fragment, covered_lines: list[int], tim
     numbered = "\n".join(f"{number}: {line}" for number, line in enumerate(fragment.lines, fragment.first))
     known = f"На строках {covered_lines} уже есть статические замечания. Ищи независимые логические ошибки."
     system = PROMPT
-    if environ.get("REVIEW_RAG", "1") != "0":
+    rag = environ.get("REVIEW_RAG", "1").strip().lower()
+    if rag != "0":
         try:
-            hints = context_for("\n".join(fragment.lines))
+            hints = context_for("\n".join(fragment.lines), rank_words=rag != "ast")
         except (OSError, ValueError, KeyError, TypeError):
             logger.warning("review knowledge catalog unavailable", exc_info=True)
         else:

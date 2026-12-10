@@ -1,14 +1,28 @@
 import ast
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
+from io import StringIO
 import json
+from keyword import iskeyword
+from math import fsum, log1p
 from pathlib import Path
+import re
 from textwrap import dedent
+from tokenize import COMMENT, TokenError, generate_tokens
 
 
 CATALOG = Path(__file__).with_name("review_cards.json")
 MAX_CARDS = 2
 MAX_CONTEXT_CHARS = 850
+K1 = 1.2
+B = 0.75
+MAX_LEXICAL_BONUS = 4
+CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+WORDS = re.compile(r"[^\W_]+")
+COMMON_WORDS = frozenset("the and are from with this that for into function code input output "
+                         "return returns result value self cls can when case если код при для или "
+                         "что как это вход результат проверь проверка".split())
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,20 +32,72 @@ class Card:
     match: tuple[frozenset[str], ...]
     check: str
     control: str
+    keywords: str
 
 
 @lru_cache(maxsize=1)
 def load_cards() -> tuple[Card, ...]:
     raw = json.loads(CATALOG.read_text(encoding="utf-8"))
     cards = tuple(
-        Card(item["id"], item["title"], tuple(map(frozenset, item["match"])), item["check"], item["control"])
+        Card(item["id"], item["title"], tuple(map(frozenset, item["match"])), item["check"], item["control"],
+             item["keywords"])
         for item in raw
     )
-    if len({card.id for card in cards}) != len(cards) or any(
+    if not cards or len({card.id for card in cards}) != len(cards) or any(
         not card.match or any(len(group) < 2 for group in card.match) for card in cards
     ):
         raise ValueError("Invalid review card catalog")
     return cards
+
+
+def words(text: str) -> list[str]:
+    normalized = CAMEL_BOUNDARY.sub(" ", text).casefold().replace("ё", "е")
+    return [word for word in WORDS.findall(normalized)
+            if len(word) > 1 and not word.isdecimal() and word not in COMMON_WORDS and not iskeyword(word)]
+
+
+@lru_cache(maxsize=1)
+def bm25_index() -> tuple[dict[str, Counter[str]], dict[str, float], float]:
+    documents = {
+        card.id: Counter(words(f"{card.title} {card.check} {card.control} {card.keywords}"))
+        for card in load_cards()
+    }
+    document_frequency = Counter(word for document in documents.values() for word in document)
+    total = len(documents)
+    idf = {word: log1p((total - count + 0.5) / (count + 0.5)) for word, count in document_frequency.items()}
+    average_length = sum(document.total() for document in documents.values()) / total
+    return documents, idf, average_length
+
+
+def query_words(source: str, nodes: list[ast.AST]) -> set[str]:
+    try:
+        labels = [token.string for token in generate_tokens(StringIO(source).readline) if token.type == COMMENT]
+    except (IndentationError, TokenError):
+        labels = []
+    for node in nodes:
+        if isinstance(node, ast.Name):
+            labels.append(node.id)
+        elif isinstance(node, ast.Attribute):
+            labels.append(node.attr)
+        elif isinstance(node, ast.arg):
+            labels.append(node.arg)
+        elif isinstance(node, ast.alias):
+            labels.append(node.name)
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            labels.append(ast.get_docstring(node) or "")
+            if not isinstance(node, ast.Module):
+                labels.append(node.name)
+    return set(words(" ".join(labels)))
+
+
+def bm25_score(card_id: str, query: set[str]) -> float:
+    documents, idf, average_length = bm25_index()
+    document = documents[card_id]
+    length_factor = K1 * (1 - B + B * document.total() / average_length)
+    return fsum(
+        idf[word] * document[word] * (K1 + 1) / (document[word] + length_factor)
+        for word in sorted(query & document.keys())
+    )
 
 
 def qualified_name(node: ast.AST) -> str:
@@ -44,14 +110,8 @@ def qualified_name(node: ast.AST) -> str:
     return ".".join(reversed(parts))
 
 
-def python_signals(source: str) -> set[str]:
-    try:
-        tree = ast.parse(dedent(source))
-    except (SyntaxError, RecursionError):
-        return set()
-
+def python_signals(nodes: list[ast.AST]) -> set[str]:
     signals = set()
-    nodes = list(ast.walk(tree))
     async_names = {node.name for node in nodes if isinstance(node, ast.AsyncFunctionDef)}
     for node in nodes:
         signals.add(f"node:{type(node).__name__.lower()}")
@@ -106,10 +166,14 @@ def python_signals(source: str) -> set[str]:
     return signals
 
 
-def select_cards(source: str) -> tuple[Card, ...]:
-    signals = python_signals(source)
-    if not signals:
+def select_cards(source: str, *, rank_words: bool = True) -> tuple[Card, ...]:
+    source = dedent(source)
+    try:
+        nodes = list(ast.walk(ast.parse(source)))
+    except (SyntaxError, RecursionError):
         return ()
+    signals = python_signals(nodes)
+    query = query_words(source, nodes) if rank_words else set()
     ranked = []
     for card in load_cards():
         matches = [
@@ -118,15 +182,17 @@ def select_cards(source: str) -> tuple[Card, ...]:
             for group in card.match if group <= signals
         ]
         if matches:
-            ranked.append((max(matches), card.id, card))
+            lexical = bm25_score(card.id, query) if query else 0.0
+            bonus = MAX_LEXICAL_BONUS * lexical / (lexical + 2)
+            ranked.append((max(matches) + bonus, card.id, card))
     ranked.sort(key=lambda entry: (-entry[0], entry[1]))
     return tuple(card for _, _, card in ranked[:MAX_CARDS])
 
 
-def context_for(source: str) -> str:
+def context_for(source: str, *, rank_words: bool = True) -> str:
     entries = []
     used = 0
-    for card in select_cards(source):
+    for card in select_cards(source, rank_words=rank_words):
         entry = f"{card.title} — {card.check} Контроль: {card.control}"
         if used + len(entry) + 1 <= MAX_CONTEXT_CHARS:
             entries.append(entry)

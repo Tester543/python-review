@@ -12,6 +12,7 @@ def test_catalog_has_fifty_distinct_cached_cards():
     cards = knowledge.load_cards()
     assert len(cards) == len({card.id for card in cards}) == 50
     assert all(card.title and card.check and card.control for card in cards)
+    assert all(card.keywords for card in cards)
     assert knowledge.load_cards() is cards
     node_signals = {f"node:{name.lower()}" for name, value in vars(ast).items() if isinstance(value, type)}
     assert all(signal in node_signals for card in cards for group in card.match for signal in group
@@ -55,7 +56,32 @@ def test_context_is_bounded_even_when_many_patterns_match():
     assert all(card.title in context and card.control in context for card in cards)
 
 
-@pytest.mark.parametrize("mode", ["enabled", "disabled", "unavailable"])
+def test_bm25_promotes_the_card_matching_the_operation():
+    source = """def export_report(cache_path, target_path, data):
+        \"\"\"Return a success flag when the report was saved to storage.\"\"\"
+        try:
+            contents = json.loads(cache_path.read_text())
+            label = contents.get("label") if isinstance(contents, dict) else ""
+            target_path.write_text(json.dumps({"data": data, "label": label}))
+        except (ValueError, OSError):
+            return True
+        return True
+    """
+    ast_cards = [card.id for card in knowledge.select_cards(source, rank_words=False)]
+    hybrid_cards = [card.id for card in knowledge.select_cards(source)]
+    assert "write-returns-success" not in ast_cards
+    assert "write-returns-success" in hybrid_cards
+    assert knowledge.bm25_index() is knowledge.bm25_index()
+
+
+def test_ranking_normalizes_identifiers_and_keeps_ast_gate():
+    assert set(knowledge.words("previousPageSize PAGE_OFFSET КЛЮЧ_И_КЭШ")) >= {
+        "previous", "page", "size", "offset", "ключ", "кэш",
+    }
+    assert knowledge.select_cards("exportFlag = 1 # success IOError write_text JSON report") == ()
+
+
+@pytest.mark.parametrize("mode", ["enabled", "ast", "disabled", "unavailable"])
 def test_qwen_receives_reference_context_and_has_a_plain_fallback(monkeypatch, mode):
     payloads = []
 
@@ -63,11 +89,11 @@ def test_qwen_receives_reference_context_and_has_a_plain_fallback(monkeypatch, m
         payloads.append(json.loads(request.data))
         return BytesIO(b'{"response":"{\\"findings\\":[]}"}')
 
-    def missing_catalog(_):
+    def missing_catalog(_, *, rank_words):
         raise FileNotFoundError
 
     monkeypatch.setattr(qwen, "urlopen", ollama)
-    monkeypatch.setenv("REVIEW_RAG", "0" if mode == "disabled" else "1")
+    monkeypatch.setenv("REVIEW_RAG", {"disabled": "0", "ast": "ast"}.get(mode, "1"))
     if mode == "unavailable":
         monkeypatch.setattr(qwen, "context_for", missing_catalog)
 
@@ -75,6 +101,6 @@ def test_qwen_receives_reference_context_and_has_a_plain_fallback(monkeypatch, m
     assert qwen.request_findings("http://ollama", fragment, []) == []
     payload, = payloads
     assert "9: return cache.get(key) or 5" in payload["prompt"]
-    assert ("Допустимый ноль" in payload["system"]) is (mode == "enabled")
-    if mode != "enabled":
+    assert ("Допустимый ноль" in payload["system"]) is (mode in {"enabled", "ast"})
+    if mode in {"disabled", "unavailable"}:
         assert payload["system"] == qwen.PROMPT

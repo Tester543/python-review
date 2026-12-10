@@ -1,6 +1,7 @@
 [
   {
     "id": "inclusive-end",
+    "keywords": "boundary interval inclusive exclusive range window limit current date now start end правая граница период интервал срок",
     "title": "Граница полуоткрытого интервала",
     "match": [
       [
@@ -13,6 +14,7 @@
   },
   {
     "id": "pop-missing",
+    "keywords": "dictionary dict pop removal reservation missing key KeyError absent delete remove lookup словарь отсутствующий ключ бронь удаление",
     "title": "Удаление отсутствующего ключа",
     "match": [
       [
@@ -31,6 +33,7 @@
   },
   {
     "id": "stock-partial-mutation",
+    "keywords": "stock inventory reservation balance insufficient quantity shortage reject rollback mutation decrement warehouse остаток склад отказ запас уменьшение",
     "title": "Изменение остатков при отказе",
     "match": [
       [
@@ -45,6 +48,7 @@
   },
   {
     "id": "zero-lost-in-cache",
+    "keywords": "cache count default fallback zero false missing cacheHit numeric metric counter значение ноль кеш кэш запасное подмена",
     "title": "Допустимый ноль подменяется запасным",
     "match": [
       [
@@ -57,6 +61,7 @@
   },
   {
     "id": "zip-truncation",
+    "keywords": "zip paired pair parallel columns unequal alignment truncate keys values length rows row ids strict сопоставление пары длины столбцы",
     "title": "Несовпадающие длины при zip",
     "match": [
       [
@@ -77,6 +82,7 @@
   },
   {
     "id": "negative-slice-step",
+    "keywords": "slice reverse reverseOrder negative step backward stride start stop обратный срез шаг индекс",
     "title": "Другие границы у обратного среза",
     "match": [
       [
@@ -90,6 +96,7 @@
   },
   {
     "id": "shallow-nested-copy",
+    "keywords": "deep shallow copy deepcopy nested labels metadata contacts settings append reference independent вложенные копия ссылка",
     "title": "Вложенные объекты остаются общими после copy",
     "match": [
       [
@@ -108,6 +115,7 @@
   },
   {
     "id": "alias-mutated-input",
+    "keywords": "alias merge original source parameters copy update overrides history mutated side effects clear побочный исходный аргумент очистка",
     "title": "Псевдоним изменяет входной объект",
     "match": [
       [
@@ -126,6 +134,7 @@
   },
   {
     "id": "non-atomic-reservation",
+    "keywords": "atomic order reserve transaction carts stock rollback rejection partial batch items commit операция атомарность частичное отмена заказ резерв",
     "title": "Частично выполненная операция в цикле",
     "match": [
       [
@@ -140,6 +149,7 @@
   },
   {
     "id": "empty-aggregation",
+    "keywords": "empty average mean min max sum duration denominator division totals emptyList averagePrice среднее пустой деление сумма",
     "title": "Пустая агрегация или деление на ноль",
     "match": [
       [
@@ -161,6 +171,7 @@
   },
   {
     "id": "float-currency",
+    "keywords": "price payment money conversion precision rounding total amount invoice cents taxes invoiceTotal деньги округление цена копейки",
     "title": "Сравнение денежных значений после float",
     "match": [
       [
@@ -179,6 +190,7 @@
   },
   {
     "id": "decimal-from-float",
+    "keywords": "Decimal floating conversion exact price precision binary accuracy parsing десятичный точность дробь",
     "title": "Decimal создаётся из двоичного float",
     "match": [
       [
@@ -195,6 +207,7 @@
   },
   {
     "id": "round-bankers",
+    "keywords": "banker half tie rounding quantize threshold checkout roundNearest половина округление чётное",
     "title": "Округление половинок в другую сторону",
     "match": [
       [
@@ -213,6 +226,7 @@
   },
   {
     "id": "negative-floor",
+    "keywords": "floor truncate division remainder offset bucket negative offsetMinutes усечение отрицательный целочисленное",
     "title": "Целочисленное деление округляет вниз",
     "match": [
       [
@@ -226,6 +240,7 @@
   },
   {
     "id": "sort-text-numbers",
+    "keywords": "numeric string lexical sort ordering sequence version sortKey orderingNumbers сортировка числовой строковый",
     "title": "Лексикографический порядок числовых строк",
     "match": [
       [
@@ -243,6 +258,7 @@
   },
   {
     "id": "sort-in-place-return",
+    "keywords": "sort sorted list mutate ordering None returned sortedResult сортировка возвращает список",
     "title": "Присваивание результата sort",
     "match": [
       [
@@ -256,6 +272,7 @@
   },
   {
     "id": "dedup-order",
+    "keywords": "dedup deduplicate distinct stable unique first order ordered preserve keys insertion удаление дубли порядок первое",
     "title": "Удаление дубликатов с потерей порядка",
     "match": [
       [
@@ -269,6 +286,7 @@
   },
   {
     "id": "shared-dict-default",
+    "keywords": "fromkeys dictionary mapping shared identical lists initial values initialize группы словарь общие",
     "title": "Общий изменяемый объект у dict.fromkeys",
     "match": [
       [
@@ -285,6 +303,7 @@
   },
   {
     "id": "matrix-shared-rows",
+    "keywords": "matrix row grid board columns cells shared multiplication repeat dimension mutable матрица ячейка строки",
     "title": "Повторение списка создаёт общие строки",
     "match": [
       [
@@ -299,6 +318,7 @@
   },
   {
     "id": "recursive-default",
+    "keywords": "setdefault eager factory default side effect cached cache build initializer вызов аргумент вычисление фабрика",
     "title": "Ленивый кэш вычисляется на каждом setdefault",
     "match": [
       [
@@ -312,6 +332,7 @@
   },
   {
     "id": "iterator-exhaustion",
+    "keywords": "iterator generator iterable consume exhausted stream count peek multiple passes материализация пустой одноразовый итератор",
     "title": "Итератор использован дважды",
     "match": [
       [
@@ -330,6 +351,7 @@
   },
   {
     "id": "any-short-circuit",
+    "keywords": "any all boolean short circuit predicate side effects update validate batch registration ленивый предикат",
     "title": "Побочные эффекты внутри any или all",
     "match": [
       [
@@ -348,6 +370,7 @@
   },
   {
     "id": "generator-function-return",
+    "keywords": "generator yield return StopIteration produced sentinel stream final emitter генератор завершение элемент",
     "title": "return в генераторе не выдаёт значение",
     "match": [
       [
@@ -361,6 +384,7 @@
   },
   {
     "id": "consume-next-empty",
+    "keywords": "next first match retrieve empty absent StopIteration fallback pick search нет первый элемент",
     "title": "next без значения на пустом входе",
     "match": [
       [
@@ -374,6 +398,7 @@
   },
   {
     "id": "remove-during-iteration",
+    "keywords": "remove delete skip loop list mutate adjacent filter drop prune удалить соседние элементы",
     "title": "Удаление из списка во время обхода",
     "match": [
       [
@@ -387,6 +412,7 @@
   },
   {
     "id": "dictionary-size-in-loop",
+    "keywords": "dictionary mapping items keys iteration size changed pop delete dict concurrent modification словарь удаление обход",
     "title": "Изменение размера словаря во время обхода",
     "match": [
       [
@@ -405,6 +431,7 @@
   },
   {
     "id": "bool-is-int",
+    "keywords": "bool Boolean integer isinstance count accepts validation true false логический целое тип",
     "title": "Булево значение проходит проверку на int",
     "match": [
       [
@@ -418,6 +445,7 @@
   },
   {
     "id": "none-versus-empty",
+    "keywords": "none null missing false zero empty fallback absence default truthy truthiness пустой ноль отсутствует ложный",
     "title": "Значения None, пустые коллекции и ноль объединяются",
     "match": [
       [
@@ -432,6 +460,7 @@
   },
   {
     "id": "always-true-disjunction",
+    "keywords": "state status exclude draft cancelled suspended not disjunction filter boolean booleanOr condition bypass conditionValue состояние исключить условие",
     "title": "Несовместимые исключения соединены через or",
     "match": [
       [
@@ -446,6 +475,7 @@
   },
   {
     "id": "wrong-except-tuple",
+    "keywords": "exception tuple except multiple alternatives or KeyError ValueError типы исключение кортеж",
     "title": "Выражение or в списке исключений",
     "match": [
       [
@@ -459,6 +489,7 @@
   },
   {
     "id": "write-returns-success",
+    "keywords": "export write success saved status storage writeText IOError OSError return successFlag записать успех экспорт ошибка",
     "title": "Сбой записи маскируется флагом успеха",
     "match": [
       [
@@ -477,6 +508,7 @@
   },
   {
     "id": "failed-retry-success",
+    "keywords": "retry retries attempts exhausted service failure success timeout repeat backoff tryAgain повтор попытки отказ исчерпан",
     "title": "Последняя неудача повторной попытки потеряна",
     "match": [
       [
@@ -492,6 +524,7 @@
   },
   {
     "id": "finally-masks-error",
+    "keywords": "finally cleanup exception return suppressed mask override raise исключение скрывает возврат завершение",
     "title": "Безусловный return в finally закрывает исключение",
     "match": [
       [
@@ -504,6 +537,7 @@
   },
   {
     "id": "cleanup-before-acquire",
+    "keywords": "close cleanup open initialization resource context none failure unbound освобождение ресурс инициализация",
     "title": "Освобождение ресурса до успешного получения",
     "match": [
       [
@@ -517,6 +551,7 @@
   },
   {
     "id": "path-short-write",
+    "keywords": "stream read write seek cursor offset buffer file flush rewind поток позиция файл курсор",
     "title": "Чтение файла с указателем в конце",
     "match": [
       [
@@ -530,6 +565,7 @@
   },
   {
     "id": "csv-header-overwrite",
+    "keywords": "csv writerow rows export output write truncate header file append запись перезапись заголовок",
     "title": "CSV-вывод пересоздаётся на каждом проходе",
     "match": [
       [
@@ -543,6 +579,7 @@
   },
   {
     "id": "json-shape",
+    "keywords": "json shape schema load loads missing field arrays structure payload type key fields структура поля JSON",
     "title": "Валидный JSON имеет неожиданную структуру",
     "match": [
       [
@@ -560,6 +597,7 @@
   },
   {
     "id": "json-error-not-io",
+    "keywords": "json parse decoding malformed readText exception invalid OSError JSONDecodeError чтение разбора исключение",
     "title": "Некорректный JSON не является ошибкой чтения",
     "match": [
       [
@@ -573,6 +611,7 @@
   },
   {
     "id": "utc-naive",
+    "keywords": "timezone UTC naive aware offset datetime normalize compare calendar часы часовой пояс дата",
     "title": "Смешение aware и naive datetime",
     "match": [
       [
@@ -591,6 +630,7 @@
   },
   {
     "id": "timedelta-seconds",
+    "keywords": "elapsed duration timeout timedelta seconds days negative secondsDifference интервал длительность секунды сутки",
     "title": "seconds у timedelta отбрасывает дни",
     "match": [
       [
@@ -608,6 +648,7 @@
   },
   {
     "id": "month-rollover",
+    "keywords": "month year December day rollover period date replace monthly billing декабрь сдвиг месяц год",
     "title": "Смена месяца и года при ручном сдвиге",
     "match": [
       [
@@ -621,6 +662,7 @@
   },
   {
     "id": "mutable-dataclass-default",
+    "keywords": "dataclass field default factory instance list options shared records экземпляр фабрика коллекция",
     "title": "Поверхностная инициализация поля dataclass",
     "match": [
       [
@@ -634,6 +676,7 @@
   },
   {
     "id": "async-missing-await",
+    "keywords": "async await coroutine result asynchronous unawaited return task корутина ожидание вызов",
     "title": "Корутина создаётся без await",
     "match": [
       [
@@ -646,6 +689,7 @@
   },
   {
     "id": "async-gather-exception-values",
+    "keywords": "async gather returnExceptions failure list exception task handle success asyncio исключения пакет результаты",
     "title": "Исключения gather становятся значениями",
     "match": [
       [
@@ -659,6 +703,7 @@
   },
   {
     "id": "async-blocking-sleep",
+    "keywords": "async time sleep blocked event loop blocking thread delay асинхронный блокировка цикл ожидание",
     "title": "Блокирующий sleep внутри async def",
     "match": [
       [
@@ -671,6 +716,7 @@
   },
   {
     "id": "async-task-finished-early",
+    "keywords": "createTask background await lifecycle fire forget taskGroup pending completion фоновая задача завершение",
     "title": "Фоновые задачи теряются при завершении",
     "match": [
       [
@@ -684,6 +730,7 @@
   },
   {
     "id": "cache-mutable-result",
+    "keywords": "lruCache cache result memoize mutable shared list dict copy snapshot кэш кеш общий копия",
     "title": "Кэш возвращает общий изменяемый результат",
     "match": [
       [
@@ -702,6 +749,7 @@
   },
   {
     "id": "stale-time-cache",
+    "keywords": "lruCache cache expiry TTL day stale expiration time current today freshness срок устаревание кэш",
     "title": "Время не входит в ключ кэша",
     "match": [
       [
@@ -720,6 +768,7 @@
   },
   {
     "id": "pagination-tail",
+    "keywords": "pagination paginate page pageSize offset chunk range tail last batch length pages страница пагинация хвост последние",
     "title": "Ошибка последней страницы или пустой выборки",
     "match": [
       [
@@ -734,6 +783,7 @@
   },
   {
     "id": "last-write-wins",
+    "keywords": "accumulate total summary discount receipt aggregate sum average overwrite perItem accumulator сумма накопление перезапись итог",
     "title": "Результат сборки перезаписывается вместо накопления",
     "match": [
       [
