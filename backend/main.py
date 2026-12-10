@@ -13,7 +13,7 @@ from starlette.requests import ClientDisconnect
 from starlette.types import Receive, Scope, Send
 
 from backend.review_service import Reviewer, review_events
-from backend.uploads import MAX_FILES, RequestTooLarge, prepare_upload, upload_form
+from backend.uploads import MAX_FILES, MAX_REQUEST_BYTES, RequestTooLarge, prepare_upload, upload_form
 from pipeline.qwen import review_batch
 
 
@@ -98,7 +98,8 @@ def create_app(reviewer: Reviewer = review_batch) -> FastAPI:
                         for file_id, (_, upload) in enumerate(entries, 1)
                     ]
             except RequestTooLarge:
-                return problem(413, "upload_too_large", "Общий размер загрузки превышает 1 МиБ. Уменьшите набор файлов.")
+                limit_mib = MAX_REQUEST_BYTES // (1024 * 1024)
+                return problem(413, "upload_too_large", f"Общий размер загрузки превышает {limit_mib} МиБ. Уменьшите набор файлов.")
             except TimeoutError:
                 return problem(408, "upload_timeout", "Загрузка заняла слишком много времени. Отправьте файлы ещё раз.")
             except ClientDisconnect:

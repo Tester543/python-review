@@ -12,8 +12,8 @@ from pipeline.review import FileResult, ReviewInput
 
 
 MAX_FILES = 5
-MAX_FILE_BYTES = 128 * 1024
-MAX_REQUEST_BYTES = 1024 * 1024
+MAX_FILE_BYTES = 256 * 1024
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
 UPLOAD_TIMEOUT = 30
 
 
@@ -59,7 +59,7 @@ async def prepare_upload(
     except OSError:
         return FileResult(file_id, filename, "rejected", message="Не удалось прочитать файл.")
     if len(raw) > MAX_FILE_BYTES:
-        return FileResult(file_id, filename, "rejected", message="Файл превышает 128 КиБ.")
+        return FileResult(file_id, filename, "rejected", message=f"Файл превышает {MAX_FILE_BYTES // 1024} КиБ.")
 
     try:
         text = raw.decode("utf-8-sig")

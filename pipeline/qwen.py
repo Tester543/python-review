@@ -12,7 +12,7 @@ from pipeline.review import FileResult, Finding, ReviewInput, SEVERITY_ORDER
 from pipeline.review import review_batch as review_static
 
 
-MODEL = "qwen2.5-coder:7b-instruct-q4_K_M"
+MODEL = "qwen2.5-coder:14b-instruct-q4_K_M"
 MAX_FRAGMENT_BYTES = 2500
 MAX_FRAGMENTS = 2
 PROMPT = """Проверь фрагмент Python. Ищи только вероятные ошибки логики, обработки ошибок и граничных случаев.

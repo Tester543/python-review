@@ -28,6 +28,9 @@ def test_frontend_is_served():
         home = client.get("/")
         assert home.status_code == 200
         assert "Проверка Python-кода" in home.text
+        assert "Выбрать файлы" in home.text
+        assert "до 256 КиБ" in home.text
+        assert "Загрузить пример" not in home.text
         assert client.get("/assets/app.js").status_code == 200
         assert client.get("/assets/styles.css").status_code == 200
 
@@ -153,13 +156,22 @@ def test_word_report_contains_the_whole_upload():
     assert sum(line.startswith("Рекомендация") for line in paragraphs) == 2
 
 
-def test_size_is_checked_per_file_and_there_is_no_line_count_limit():
-    exact = b"#\n" * (MAX_FILE_BYTES // 2)
+@pytest.mark.parametrize(
+    ("extension", "content", "padding"),
+    [
+        (".py", b"", b"#\n"),
+        (".ipynb", b'{"nbformat":4,"cells":[{"cell_type":"code","source":"value = 1"}]}', b" "),
+    ],
+)
+def test_size_is_checked_per_file_and_there_is_no_line_count_limit(extension, content, padding):
+    exact = content + padding * ((256 * 1024 - len(content)) // len(padding))
     with TestClient(create_app(successful)) as client:
-        response = client.post("/api/review", files=[file("exact.py", exact), file("large.py", exact + b"x")])
+        response = client.post("/api/review", files=[
+            file(f"exact{extension}", exact), file(f"large{extension}", exact + b" "),
+        ])
     result = response.json()["files"]
     assert [item["status"] for item in result] == ["reviewed", "rejected"]
-    assert result[1]["message"] == "Файл превышает 128 КиБ."
+    assert result[1]["message"] == "Файл превышает 256 КиБ."
 
 
 def test_total_request_limit_still_allows_five_files_at_file_limit():
@@ -237,7 +249,7 @@ def test_mixed_five_files_stream_progress_and_keep_rejection_reasons():
     notebook = b'{"nbformat":4,"cells":[{"cell_type":"code","source":"print(undefined_name)"}]}'
     files = [
         file("long.py", b"# comment\n" * 1100 + b"import os\n"),
-        file("large.py", b"#" * (130 * 1024)),
+        file("large.py", b"#" * (MAX_FILE_BYTES + 1)),
         file("valid.ipynb", notebook),
         file("broken.ipynb", b"{"),
         file("clean.ipynb", notebook.replace(b"undefined_name", b"1")),
@@ -257,7 +269,7 @@ def test_mixed_five_files_stream_progress_and_keep_rejection_reasons():
             "reviewed", "rejected", "reviewed", "rejected", "reviewed",
         ]
         assert report["files"][0]["findings"][0]["line_start"] == 1101
-        assert events[2]["message"] == "Файл превышает 128 КиБ."
+        assert events[2]["message"] == "Файл превышает 256 КиБ."
         assert events[5]["message"] == "Не удалось прочитать JSON ноутбука."
         assert report["docx_base64"]
         assert client.post("/api/review", files=[file("next.py")]).status_code == 200

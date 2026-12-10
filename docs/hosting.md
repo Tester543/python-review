@@ -34,11 +34,11 @@ docker run -d --name python-review-mvp --restart unless-stopped \
 curl -fsS http://127.0.0.1:8000/healthz
 ```
 
-Когда ответ будет `{"status":"ok"}`, оставь окно SSH открытым и открой на ноутбуке [приложение через туннель](http://127.0.0.1:8080/). Нажми **«Загрузить пример» → «Проверить код» → «Скачать Word (.docx)»**. Контейнер работает на VPS, а туннель даёт доступ к нему с ноутбука. GitHub можно подключить после этого прогона.
+Когда ответ будет `{"status":"ok"}`, оставь окно SSH открытым и открой на ноутбуке [приложение через туннель](http://127.0.0.1:8080/). Загрузи `examples/orders.py` через **«Выбрать файлы»**, запусти проверку и скачай Word. Контейнер работает на VPS, а туннель даёт доступ к нему с ноутбука. GitHub можно подключить после этого прогона.
 
 ## 3. Подключи Qwen на сервере с 16 ГБ
 
-На новом сервере вместо блока запуска из шага 2 можно сразу использовать команды ниже. Если текущий контейнер `python-review-mvp` уже запущен по шагу 2, останови его командой `docker stop python-review-mvp`, чтобы освободить порт 8000. Первый запуск скачает образ Ollama и около 4,7 ГБ весов. Ollama доступна по внутренней сети Compose. [Ollama на CPU](https://docs.ollama.com/docker) · [Тег Qwen 7B Q4_K_M](https://ollama.com/library/qwen2.5-coder:7b-instruct-q4_K_M)
+На новом сервере вместо блока запуска из шага 2 можно сразу использовать команды ниже. Если текущий контейнер `python-review-mvp` уже запущен по шагу 2, останови его командой `docker stop python-review-mvp`, чтобы освободить порт 8000. Первый запуск скачает образ Ollama и около 9 ГБ весов. Ollama доступна по внутренней сети Compose. [Ollama на CPU](https://docs.ollama.com/docker) · [Тег Qwen 14B Q4_K_M](https://ollama.com/library/qwen2.5-coder:14b-instruct-q4_K_M)
 
 ```bash
 docker compose up -d ollama
@@ -48,7 +48,7 @@ docker compose exec -T ollama ollama list
 Когда появилась таблица моделей, загрузи Qwen и запусти приложение.
 
 ```bash
-docker compose exec -T ollama ollama pull qwen2.5-coder:7b-instruct-q4_K_M
+docker compose exec -T ollama ollama pull qwen2.5-coder:14b-instruct-q4_K_M
 docker compose up --build -d app
 curl -fsS http://127.0.0.1:8000/healthz
 ```

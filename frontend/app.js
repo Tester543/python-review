@@ -1,7 +1,7 @@
 "use strict";
 
 const MAX_FILES = 5;
-const MAX_BYTES = 128 * 1024;
+const MAX_FILE_KIB = 256;
 const STATUS = {
   reviewed: "Проверен",
   partial: "Частично проверен",
@@ -11,17 +11,6 @@ const STATUS = {
 const SEVERITY = { high: "Высокая", medium: "Средняя", low: "Низкая" };
 const state = { files: [], pending: false, report: null, selectedId: null, previewVersion: 0, cellOffsets: new Map() };
 const fileProgress = new Map();
-const example = [
-  "import os",
-  "",
-  "def total_order(prices, history=[]):",
-  "    try:",
-  "        history.append(sum(prices))",
-  "    except TypeError:",
-  "        pass",
-  "    return total",
-  "",
-].join("\n");
 
 const get = (id) => document.getElementById(id);
 const uploadView = get("upload-view");
@@ -30,7 +19,6 @@ const input = get("file-input");
 const dropArea = get("drop-area");
 const chooseButton = get("choose-files");
 const clearButton = get("clear-files");
-const sampleButton = get("sample-button");
 const reviewButton = get("review-button");
 const alertBox = get("upload-error");
 
@@ -64,7 +52,7 @@ function fileSize(size) {
 
 function precheck(file) {
   if (!/\.(py|ipynb)$/i.test(file.name)) return "Будет пропущен · нужен файл .py или .ipynb";
-  if (file.size > MAX_BYTES) return "Будет пропущен · больше 128 КиБ";
+  if (file.size > MAX_FILE_KIB * 1024) return `Будет пропущен · больше ${MAX_FILE_KIB} КиБ`;
   if (file.size === 0) return "Будет пропущен · файл пуст";
   return "";
 }
@@ -120,7 +108,6 @@ function setPending(pending) {
   get("processing").hidden = !pending;
   input.disabled = pending;
   chooseButton.disabled = pending;
-  sampleButton.disabled = pending;
   reviewButton.textContent = pending ? "Проверяем…" : "Проверить код";
   renderQueue();
 }
@@ -382,7 +369,6 @@ window.addEventListener("dragover", (event) => {
 window.addEventListener("drop", (event) => {
   if (event.dataTransfer?.files.length) event.preventDefault();
 });
-sampleButton.addEventListener("click", () => addFiles([new File([example], "orders.py", { type: "text/x-python" })]));
 reviewButton.addEventListener("click", submitReview);
 get("download-report").addEventListener("click", downloadReport);
 get("back-button").addEventListener("click", () => {
