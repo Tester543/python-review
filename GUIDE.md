@@ -8,6 +8,21 @@
 
 В терминале VS Code ту же задачу запускает команда `.\run.bat`. Адрес `127.0.0.1` доступен на этом компьютере, пока работает сервер. Остановить его можно сочетанием **Ctrl+C** в терминале. Если адрес отказывается открываться, посмотри последнее сообщение в терминале. При ошибке занятого порта останови свой предыдущий запуск перед повторной попыткой.
 
+Для ручного запуска из PowerShell создай окружение и запусти сервер из папки проекта.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+Для локальных автотестов используй то же окружение.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
 ## 2. Репозиторий GitHub
 
 Проверь команду `git --version` в новом терминале VS Code. Если команда недоступна, установи [Git для Windows](https://git-scm.com/install/windows), затем перезапусти VS Code.
