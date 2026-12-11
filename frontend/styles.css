@@ -36,9 +36,27 @@ h1, h2, p { margin: 0; }
 .intro p { max-width: 45ch; color: var(--muted); margin: 12px auto 0; }
 .upload-shell { position: relative; isolation: isolate; }
 .ambient {
-  position: absolute; inset: -18px; z-index: -1; opacity: .55;
-  background: linear-gradient(130deg, #295b85, #156764 66%, #283971);
-  filter: blur(42px); border-radius: 28%; pointer-events: none;
+  position: absolute; inset: -28px; z-index: -1; opacity: .68;
+  overflow: hidden; filter: blur(46px); pointer-events: none;
+}
+.aurora-blob {
+  --orbit-radius: clamp(14px, 5vw, 40px);
+  position: absolute; width: 34%; aspect-ratio: 1; border-radius: 50%;
+  mix-blend-mode: screen;
+  animation: aurora-orbit var(--orbit-duration) linear var(--orbit-delay) infinite;
+}
+.aurora-blue-1, .aurora-blue-2 { background: #0c65bf; }
+.aurora-purple-1, .aurora-purple-2 { background: #7c3aed; }
+.aurora-cyan-1, .aurora-cyan-2 { background: #06b6d4; }
+.aurora-blue-1 { top: 0; left: 0; --orbit-duration: 5.5s; --orbit-delay: -1s; }
+.aurora-blue-2 { bottom: 0; left: 0; --orbit-duration: 6.5s; --orbit-delay: -3.2s; }
+.aurora-purple-1 { bottom: 0; right: 0; --orbit-duration: 6s; --orbit-delay: -2.1s; }
+.aurora-purple-2 { top: 0; right: 0; --orbit-duration: 5.2s; --orbit-delay: -3.9s; }
+.aurora-cyan-1 { bottom: 0; left: 15%; --orbit-duration: 5.8s; --orbit-delay: -1.7s; }
+.aurora-cyan-2 { top: 0; right: 24%; --orbit-duration: 6.2s; --orbit-delay: -4.5s; }
+@keyframes aurora-orbit {
+  from { transform: rotate(0turn) translateX(var(--orbit-radius)) rotate(0turn); }
+  to { transform: rotate(1turn) translateX(var(--orbit-radius)) rotate(-1turn); }
 }
 .upload-card { padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 20px 56px #050b1680; }
 .drop-area {
