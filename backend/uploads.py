@@ -68,7 +68,7 @@ async def prepare_upload(
     except OSError:
         return FileResult(file_id, filename, "rejected", message="Не удалось прочитать файл.")
     if len(raw) > MAX_FILE_BYTES:
-        return FileResult(file_id, filename, "rejected", message=f"Файл превышает {MAX_FILE_BYTES // 1024} КиБ.")
+        return FileResult(file_id, filename, "rejected", message=f"Файл превышает {MAX_FILE_BYTES // 1024} Кб.")
 
     try:
         text = raw.decode("utf-8-sig")

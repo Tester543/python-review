@@ -31,7 +31,7 @@ def test_frontend_is_served():
         assert home.status_code == 200
         assert "Проверка Python-кода" in home.text
         assert "Выбрать файлы" in home.text
-        assert "до 256 КиБ" in home.text
+        assert "до 256 Кб" in home.text
         assert "Загрузить пример" not in home.text
         assert home.headers["cache-control"] == "no-cache"
         assert "/assets/app.js?v=" in home.text
@@ -177,7 +177,7 @@ def test_size_is_checked_per_file_and_there_is_no_line_count_limit(extension, co
         ])
     result = response.json()["files"]
     assert [item["status"] for item in result] == ["reviewed", "rejected"]
-    assert result[1]["message"] == "Файл превышает 256 КиБ."
+    assert result[1]["message"] == "Файл превышает 256 Кб."
 
 
 def test_total_request_limit_still_allows_five_files_at_file_limit():
@@ -277,7 +277,7 @@ def test_mixed_five_files_stream_progress_and_keep_rejection_reasons():
         assert report["files"][0]["findings"][0]["line_start"] == 1101
         completed = [event["file"] for event in events if event["event"] == "file_done"]
         assert completed == report["files"]
-        assert completed[1]["message"] == "Файл превышает 256 КиБ."
+        assert completed[1]["message"] == "Файл превышает 256 Кб."
         assert completed[3]["message"] == "Не удалось прочитать JSON ноутбука."
         assert report["docx_base64"]
         assert client.post("/api/review", files=[file("next.py")]).status_code == 200

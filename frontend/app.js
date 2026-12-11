@@ -113,13 +113,13 @@ function displayNames(items, getName) {
 }
 
 function fileSize(size) {
-  return size < 1024 ? size + " байт" : (size / 1024).toLocaleString("ru", { maximumFractionDigits: 1 }) + " КиБ";
+  return size < 1024 ? size + " байт" : (size / 1024).toLocaleString("ru", { maximumFractionDigits: 1 }) + " Кб";
 }
 
 function precheck(file) {
   // Предупреждения формы дублируют простые проверки API.
   if (!/\.(py|ipynb)$/i.test(file.name)) return "Будет пропущен · нужен файл .py или .ipynb";
-  if (file.size > MAX_FILE_KIB * 1024) return `Будет пропущен · больше ${MAX_FILE_KIB} КиБ`;
+  if (file.size > MAX_FILE_KIB * 1024) return `Будет пропущен · больше ${MAX_FILE_KIB} Кб`;
   if (file.size === 0) return "Будет пропущен · файл пуст";
   return "";
 }
